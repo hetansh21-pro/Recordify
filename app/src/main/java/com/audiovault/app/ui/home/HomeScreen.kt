@@ -993,7 +993,23 @@ fun HomeScreen(
                         items(radioMixes, key = { "rad_${it.id}" }) { radio ->
                             SpotifyRadioCard(
                                 radio = radio,
-                                onClick = { onNavigateToSearch(radio.title) }
+                                onClick = {
+                                    if (radio.id.isNotBlank() && (radio.id.startsWith("37i9dQ") || radio.id.length >= 15)) {
+                                        val cleanId = radio.id.removePrefix("sp_playlist_").removePrefix("sp_pl_").removePrefix("sp_")
+                                        recordingsViewModel.openAlbumDetails(
+                                            OnlineAlbumModel(
+                                                id = "sp_playlist_$cleanId",
+                                                title = radio.title,
+                                                artist = if (radio.subtitle.isNotBlank()) radio.subtitle else "Spotify Radio",
+                                                coverArtUrl = radio.artistImages.firstOrNull(),
+                                                type = "Playlist",
+                                                source = "spotify"
+                                            )
+                                        )
+                                    } else {
+                                        onNavigateToSearch(radio.title)
+                                    }
+                                }
                             )
                         }
                     }

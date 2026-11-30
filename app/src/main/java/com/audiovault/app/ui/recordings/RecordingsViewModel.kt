@@ -592,19 +592,44 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
 
-        // 1b. Detect single track Spotify links
+        // 1b. Detect Spotify links (Track, Playlist, Album)
         val spotifyMatch = com.audiovault.app.core.online.SpotifyLinkParser.parse(trimmed)
-        if (spotifyMatch != null && spotifyMatch.type == com.audiovault.app.core.online.SpotifyEntityType.TRACK) {
+        if (spotifyMatch != null) {
             onlineSearchJob = viewModelScope.launch {
                 _isOnlineSearching.value = true
                 try {
-                    val track = com.audiovault.app.core.online.SpotifyWebMetadataFetcher.fetchTrack(spotifyMatch.id)
-                    if (track != null) {
-                        _onlineSearchResults.value = listOf(track)
-                        playOnlineSong(track)
+                    when (spotifyMatch.type) {
+                        com.audiovault.app.core.online.SpotifyEntityType.TRACK -> {
+                            val track = com.audiovault.app.core.online.SpotifyWebMetadataFetcher.fetchTrack(spotifyMatch.id)
+                            if (track != null) {
+                                _onlineSearchResults.value = listOf(track)
+                                playOnlineSong(track)
+                            }
+                        }
+                        com.audiovault.app.core.online.SpotifyEntityType.PLAYLIST -> {
+                            val playlist = com.audiovault.app.core.online.SpotifyWebMetadataFetcher.fetchPlaylist(spotifyMatch.id)
+                            if (playlist != null) {
+                                _matchingAlbums.value = listOf(playlist)
+                                if (playlist.songs.isNotEmpty()) {
+                                    _onlineSearchResults.value = playlist.songs
+                                }
+                                openAlbumDetails(playlist)
+                            }
+                        }
+                        com.audiovault.app.core.online.SpotifyEntityType.ALBUM -> {
+                            val album = com.audiovault.app.core.online.SpotifyWebMetadataFetcher.fetchAlbum(spotifyMatch.id)
+                            if (album != null) {
+                                _matchingAlbums.value = listOf(album)
+                                if (album.songs.isNotEmpty()) {
+                                    _onlineSearchResults.value = album.songs
+                                }
+                                openAlbumDetails(album)
+                            }
+                        }
+                        else -> Unit
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("Recordify/Search", "Error resolving Spotify track", e)
+                    android.util.Log.e("Recordify/Search", "Error resolving Spotify link", e)
                 } finally {
                     _isOnlineSearching.value = false
                 }
@@ -864,16 +889,16 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
                                 album.copy(songs = resolvedSongs, songCount = resolvedSongs.size)
                             } else null
                         }
-                        album.id.startsWith("saavn_pl_") || album.type.equals("Playlist", ignoreCase = true) -> {
-                            com.audiovault.app.core.online.OnlineMusicSearchService.fetchPlaylistDetails(album.id)
-                        }
                         album.id.startsWith("sp_") || album.source == "spotify" -> {
-                            val cleanId = album.id.removePrefix("sp_album_").removePrefix("sp_playlist_").removePrefix("sp_")
+                            val cleanId = album.id.removePrefix("sp_album_").removePrefix("sp_playlist_").removePrefix("sp_pl_").removePrefix("sp_")
                             if (album.id.contains("playlist") || album.type.equals("Playlist", ignoreCase = true)) {
                                 com.audiovault.app.core.online.SpotifyWebMetadataFetcher.fetchPlaylist(cleanId)
                             } else {
                                 com.audiovault.app.core.online.SpotifyWebMetadataFetcher.fetchAlbum(cleanId)
                             }
+                        }
+                        album.id.startsWith("saavn_pl_") || album.type.equals("Playlist", ignoreCase = true) -> {
+                            com.audiovault.app.core.online.OnlineMusicSearchService.fetchPlaylistDetails(album.id)
                         }
                         !album.id.startsWith("curated_") && album.id.all { it.isDigit() } -> {
                             com.audiovault.app.core.online.OnlineMusicSearchService.fetchAlbumSoundtrack(album.id)

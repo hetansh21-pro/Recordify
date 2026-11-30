@@ -347,7 +347,7 @@ object SpotifyWebSearchService {
         return bestUrl
     }
 
-    private suspend fun getOrFetchAccessToken(): String? {
+    suspend fun getOrFetchAccessToken(): String? {
         val now = System.currentTimeMillis()
         if (cachedAccessToken != null && now < (tokenExpiresAtMs - 120_000L)) {
             return cachedAccessToken

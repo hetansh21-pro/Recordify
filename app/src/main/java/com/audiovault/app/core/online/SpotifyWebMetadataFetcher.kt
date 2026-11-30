@@ -72,7 +72,9 @@ object SpotifyWebMetadataFetcher {
                 artist = artist,
                 coverArtUrl = coverArtUrl,
                 songs = songs,
-                songCount = songs.size
+                songCount = songs.size,
+                type = "Album",
+                source = "spotify"
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching Spotify album $albumId", e)
@@ -123,7 +125,7 @@ object SpotifyWebMetadataFetcher {
                             artist = trackArtist,
                             album = title,
                             durationMs = durationMs,
-                            highResArtUrl = "",
+                            highResArtUrl = coverArtUrl,
                             source = "spotify",
                             bitrate = "320kbps",
                             streamUrl = ""
@@ -138,7 +140,9 @@ object SpotifyWebMetadataFetcher {
                 artist = artist,
                 coverArtUrl = coverArtUrl,
                 songs = songs,
-                songCount = songs.size
+                songCount = songs.size,
+                type = "Playlist",
+                source = "spotify"
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching Spotify playlist $playlistId", e)

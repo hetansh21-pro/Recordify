@@ -1373,11 +1373,23 @@ object OnlineMusicSearchService {
                 rel
             }
 
+            val combinedRadios = if (liveSpotifyContent != null && liveSpotifyContent.popularRadios.isNotEmpty()) {
+                (liveSpotifyContent.popularRadios + radioList).distinctBy { it.id }
+            } else {
+                radioList
+            }
+
+            val combinedArtists = if (liveSpotifyContent != null && liveSpotifyContent.favouriteArtists.isNotEmpty()) {
+                (liveSpotifyContent.favouriteArtists + artistList).distinctBy { it.name.trim().lowercase() }
+            } else {
+                artistList
+            }
+
             SpotifyHomeContent(
                 recommendedToday = combinedRecommended,
                 popularAlbumsAndSingles = combinedPopular,
-                popularRadios = radioList,
-                favouriteArtists = artistList,
+                popularRadios = combinedRadios,
+                favouriteArtists = combinedArtists,
                 moreOfWhatYouLike = combinedPopular.reversed(),
                 latestReleases = combinedReleases,
                 trendingSoundtracks = combinedPopular,

@@ -626,6 +626,7 @@ object CuratedAlbumCatalog {
             coverArtUrl = "https://c.saavncdn.com/092/ANIMAL-Hindi-2023-20231124191036-500x500.jpg",
             type = "Album",
             source = "curated",
+            searchQuery = "Animal Soundtrack",
             songCount = 8,
             trackQueries = listOf(
                 "Arjan Vailly Bhupinder Babbal Animal",
@@ -647,6 +648,7 @@ object CuratedAlbumCatalog {
             coverArtUrl = "https://c.saavncdn.com/352/Kabir-Singh-Hindi-2019-20190614075009-500x500.jpg",
             type = "Album",
             source = "curated",
+            searchQuery = "Kabir Singh Soundtrack",
             songCount = 7,
             trackQueries = listOf(
                 "Bekhayali Sachet Tandon Kabir Singh",
@@ -667,6 +669,7 @@ object CuratedAlbumCatalog {
             coverArtUrl = "https://c.saavncdn.com/026/Aashiqui-2-Hindi-2013-500x500.jpg",
             type = "Album",
             source = "curated",
+            searchQuery = "Aashiqui 2 Soundtrack",
             songCount = 10,
             trackQueries = listOf(
                 "Tum Hi Ho Arijit Singh Mithoon Aashiqui 2",
@@ -690,6 +693,7 @@ object CuratedAlbumCatalog {
             coverArtUrl = "https://c.saavncdn.com/138/Rockstar-Hindi-2011-20221212023023-500x500.jpg",
             type = "Album",
             source = "curated",
+            searchQuery = "Rockstar Soundtrack",
             songCount = 8,
             trackQueries = listOf(
                 "Kun Faya Kun A.R. Rahman Javed Ali Mohit Chauhan Rockstar",
@@ -711,6 +715,7 @@ object CuratedAlbumCatalog {
             coverArtUrl = "https://c.saavncdn.com/902/Brahmastra-Original-Motion-Picture-Soundtrack-Hindi-2022-20221006141018-500x500.jpg",
             type = "Album",
             source = "curated",
+            searchQuery = "Brahmastra Soundtrack",
             songCount = 6,
             trackQueries = listOf(
                 "Kesariya Arijit Singh Pritam Brahmastra",
@@ -730,6 +735,7 @@ object CuratedAlbumCatalog {
             coverArtUrl = "https://c.saavncdn.com/399/Yeh-Jawaani-Hai-Deewani-Hindi-2013-500x500.jpg",
             type = "Album",
             source = "curated",
+            searchQuery = "Yeh Jawaani Hai Deewani Soundtrack",
             songCount = 7,
             trackQueries = listOf(
                 "Badtameez Dil Benny Dayal Shefali Alvares Pritam",
@@ -750,6 +756,7 @@ object CuratedAlbumCatalog {
             coverArtUrl = "https://c.saavncdn.com/565/Moosetape-Punjabi-2021-20210515181610-500x500.jpg",
             type = "Album",
             source = "curated",
+            searchQuery = "Moosetape Sidhu Moose Wala",
             songCount = 8,
             trackQueries = listOf(
                 "295 Sidhu Moose Wala Moosetape",
@@ -771,6 +778,7 @@ object CuratedAlbumCatalog {
             coverArtUrl = "https://c.saavncdn.com/187/Making-Memories-Punjabi-2023-20230818131012-500x500.jpg",
             type = "Album",
             source = "curated",
+            searchQuery = "Making Memories Karan Aujla",
             songCount = 6,
             trackQueries = listOf(
                 "Softly Karan Aujla Making Memories",
