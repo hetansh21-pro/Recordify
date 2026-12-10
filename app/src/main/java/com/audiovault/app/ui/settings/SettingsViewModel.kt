@@ -43,6 +43,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val spotifyDataImporter = container.spotifyDataImporter
     private val recommendationService = container.recommendationService
     private val appDatabase = container.appDatabase
+    private val mobileSyncServer = container.mobileSyncServer
+
+    val mobileSyncState: StateFlow<com.audiovault.app.core.sync.MobileSyncServerState> = mobileSyncServer.state
 
     private val _spotifyImportState = kotlinx.coroutines.flow.MutableStateFlow<SpotifyImportUiState>(SpotifyImportUiState.Idle)
     val spotifyImportState: StateFlow<SpotifyImportUiState> = _spotifyImportState.asStateFlow()
@@ -52,6 +55,21 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     init {
         loadSpotifyImportCount()
+        mobileSyncServer.ensureStartedIfEnabled()
+        mobileSyncServer.refreshNetworkInfo()
+    }
+
+    fun setTvSyncHostEnabled(enabled: Boolean) {
+        mobileSyncServer.setHostEnabled(enabled)
+    }
+
+    fun regenerateTvPairCode() {
+        mobileSyncServer.regenerateCode()
+    }
+
+    fun refreshMobileSyncNetworkInfo() {
+        mobileSyncServer.ensureStartedIfEnabled()
+        mobileSyncServer.refreshNetworkInfo()
     }
 
     fun loadSpotifyImportCount() {

@@ -23,6 +23,8 @@ interface AppContainer {
     val recommendationService: com.audiovault.app.core.recommendation.RecommendationService
     val playbackQueueManager: com.audiovault.app.core.queue.PlaybackQueueManager
     val spotifyDataImporter: com.audiovault.app.core.import.SpotifyDataImporter
+    val mobileSyncServer: com.audiovault.app.core.sync.MobileSyncServer
+    val tvSyncClient: com.audiovault.app.core.sync.TvSyncClient
 }
 
 class DefaultAppContainer(private val context: Context) : AppContainer {
@@ -82,6 +84,29 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
     override val spotifyDataImporter: com.audiovault.app.core.import.SpotifyDataImporter by lazy {
         com.audiovault.app.core.import.SpotifyDataImporter(
             listeningHistoryDao = appDatabase.listeningHistoryDao()
+        )
+    }
+
+    override val mobileSyncServer: com.audiovault.app.core.sync.MobileSyncServer by lazy {
+        com.audiovault.app.core.sync.MobileSyncServer(
+            context = context,
+            recordingRepository = recordingRepository,
+            playlistRepository = playlistRepository,
+            importedAlbumRepository = importedAlbumRepository,
+            userPreferencesRepository = userPreferencesRepository,
+            listeningHistoryDao = appDatabase.listeningHistoryDao()
+        )
+    }
+
+    override val tvSyncClient: com.audiovault.app.core.sync.TvSyncClient by lazy {
+        com.audiovault.app.core.sync.TvSyncClient(
+            context = context,
+            recordingRepository = recordingRepository,
+            playlistRepository = playlistRepository,
+            importedAlbumRepository = importedAlbumRepository,
+            userPreferencesRepository = userPreferencesRepository,
+            listeningHistoryDao = appDatabase.listeningHistoryDao(),
+            recommendationService = recommendationService
         )
     }
 }

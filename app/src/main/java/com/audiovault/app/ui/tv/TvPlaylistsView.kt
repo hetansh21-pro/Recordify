@@ -30,8 +30,43 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.audiovault.app.core.catalog.CuratedAlbumCatalog
 import com.audiovault.app.core.online.OnlineAlbumModel
+import com.audiovault.app.core.online.OnlineSongModel
+import com.audiovault.app.data.local.entity.RecordingEntity
+import com.audiovault.app.data.repository.UserPlaylist
 import com.audiovault.app.ui.components.TrackCoverArt
 import com.audiovault.app.ui.recordings.RecordingsViewModel
+
+/**
+ * Converts a [UserPlaylist] to an [OnlineAlbumModel] using resolved [allRecordings]
+ * so both Mobile-synced playlists and local TV playlists open cleanly in [TvAlbumDetailView].
+ */
+fun UserPlaylist.toOnlineAlbumModel(allRecordings: List<RecordingEntity>): OnlineAlbumModel {
+    val recMap = allRecordings.associateBy { it.id }
+    val resolvedSongs = songIds.mapNotNull { id -> recMap[id] }.map { rec ->
+        OnlineSongModel(
+            id = rec.id.toString(),
+            title = rec.title,
+            artist = rec.artist ?: "Unknown Artist",
+            album = rec.album ?: name,
+            durationMs = rec.durationMs,
+            streamUrl = rec.filePath,
+            highResArtUrl = rec.albumArtPath,
+            lyrics = rec.lyrics,
+            source = rec.sourcePackage ?: "local"
+        )
+    }
+    return OnlineAlbumModel(
+        id = "user_pl_$id",
+        title = name,
+        artist = "Personal Playlist • ${resolvedSongs.size} Tracks",
+        coverArtUrl = resolvedSongs.firstOrNull { !it.highResArtUrl.isNullOrBlank() }?.highResArtUrl,
+        songCount = resolvedSongs.size,
+        songs = resolvedSongs,
+        type = "Playlist",
+        source = "user_playlist",
+        primaryArtists = "Recordify"
+    )
+}
 
 /**
  * Dedicated 10-Foot Playlists Screen for Recordify TV.
@@ -45,6 +80,12 @@ fun TvPlaylistsView(
 ) {
     val curatedPlaylists = CuratedAlbumCatalog.curatedAlbums
     val userPlaylists by viewModel.playlists.collectAsState()
+    val allRecordings by viewModel.allRecordings.collectAsState(initial = emptyList())
+    val importedAlbums by viewModel.importedAlbums.collectAsState()
+
+    val resolvedUserAlbums = androidx.compose.runtime.remember(userPlaylists, allRecordings) {
+        userPlaylists.map { it.toOnlineAlbumModel(allRecordings) }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -56,8 +97,36 @@ fun TvPlaylistsView(
         item {
             TvShelfHeader(
                 title = "Playlists & Curated Collections",
-                subtitle = "Browse hand-picked master soundsets and user-curated playlists"
+                subtitle = "Browse synced Mobile playlists, imported albums, and curated soundsets"
             )
+        }
+
+        if (resolvedUserAlbums.isNotEmpty() || importedAlbums.isNotEmpty()) {
+            item {
+                val personalAndImported = resolvedUserAlbums + importedAlbums
+                Column {
+                    Text(
+                        text = "YOUR PERSONAL & SYNCED PLAYLISTS (${personalAndImported.size})",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = com.audiovault.app.ui.theme.SpotifyGreenBright,
+                            letterSpacing = 1.sp
+                        ),
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        itemsIndexed(personalAndImported) { idx, playlist ->
+                            TvAlbumCard(
+                                album = playlist,
+                                isLeftBoundary = idx == 0,
+                                isRightBoundary = idx == personalAndImported.lastIndex,
+                                onClick = { onOpenAlbum(playlist) }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Curated Collections Shelf

@@ -49,7 +49,27 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
     private val userPreferencesRepository = container.userPreferencesRepository
     val recommendationService: com.audiovault.app.core.recommendation.RecommendationService = container.recommendationService
     val playbackQueueManager: com.audiovault.app.core.queue.PlaybackQueueManager = container.playbackQueueManager
+    val tvSyncClient: com.audiovault.app.core.sync.TvSyncClient = container.tvSyncClient
+    val tvSyncState: StateFlow<com.audiovault.app.core.sync.TvSyncUiState> = tvSyncClient.syncState
+    val tvPairConfig: StateFlow<com.audiovault.app.data.repository.TvPairConfig> =
+        tvSyncClient.pairConfigFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = com.audiovault.app.data.repository.TvPairConfig()
+        )
     val queueState: StateFlow<com.audiovault.app.core.queue.PlaybackQueueState> = playbackQueueManager.queueState
+
+    fun pairTvWithMobileCode(code: String, manualHostIp: String? = null) {
+        tvSyncClient.pairWithCode(code, manualHostIp)
+    }
+
+    fun syncTvWithPairedMobile() {
+        tvSyncClient.syncNow()
+    }
+
+    fun disconnectTvFromMobile() {
+        tvSyncClient.disconnect()
+    }
 
     val playerState: StateFlow<PlayerState> = playerEngine.playerState
     val streamingMetrics: StateFlow<com.audiovault.app.core.player.StreamingMetrics> = playerEngine.streamingMetrics

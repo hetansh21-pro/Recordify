@@ -817,8 +817,7 @@ fun TvSearchView(
                                 song = song,
                                 isLiked = isLiked,
                                 onPlay = {
-                                    val upcoming = searchResults.drop(searchResults.indexOf(song) + 1)
-                                    onPlaySong(song, upcoming)
+                                    onPlaySong(song, null)
                                 },
                                 onToggleLike = {
                                     viewModel.toggleLikedSong(song.id.hashCode().toLong())
@@ -907,8 +906,7 @@ fun TvSearchView(
                             song = song,
                             isLiked = isLiked,
                             onPlay = {
-                                val upcoming = ytSongs.drop(ytSongs.indexOf(song) + 1)
-                                onPlaySong(song, upcoming)
+                                onPlaySong(song, null)
                             },
                             onToggleLike = {
                                 viewModel.toggleLikedSong(song.id.hashCode().toLong())

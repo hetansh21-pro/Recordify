@@ -286,4 +286,54 @@ class PlaylistRepository(private val context: Context) {
     fun isSongInPlaylist(playlistId: String, songId: Long): Boolean {
         return _playlists.value.find { it.id == playlistId }?.songIds?.contains(songId) == true
     }
+
+    /**
+     * Merges playlists, liked song IDs, and saved/manual artists synced from Mobile Recordify.
+     */
+    fun mergeSyncedData(
+        syncedPlaylists: List<UserPlaylist>,
+        syncedLikedSongIds: Set<Long>,
+        syncedSavedArtists: Set<String>,
+        syncedManualArtists: Set<String>
+    ) {
+        if (syncedLikedSongIds.isNotEmpty()) {
+            _likedSongIds.value = _likedSongIds.value + syncedLikedSongIds
+        }
+        if (syncedSavedArtists.isNotEmpty()) {
+            val mergedSaved = _savedArtists.value.toMutableSet()
+            syncedSavedArtists.forEach { artist ->
+                if (mergedSaved.none { it.equals(artist, ignoreCase = true) }) {
+                    mergedSaved.add(artist)
+                }
+            }
+            _savedArtists.value = mergedSaved
+        }
+        if (syncedManualArtists.isNotEmpty()) {
+            val mergedManual = _manualArtists.value.toMutableSet()
+            syncedManualArtists.forEach { artist ->
+                if (mergedManual.none { it.equals(artist, ignoreCase = true) }) {
+                    mergedManual.add(artist)
+                }
+            }
+            _manualArtists.value = mergedManual
+        }
+        if (syncedPlaylists.isNotEmpty()) {
+            val currentMap = _playlists.value.associateBy { it.id }.toMutableMap()
+            for (incoming in syncedPlaylists) {
+                val existing = currentMap[incoming.id]
+                    ?: currentMap.values.firstOrNull { it.name.equals(incoming.name, ignoreCase = true) }
+                if (existing != null) {
+                    val mergedSongIds = (existing.songIds + incoming.songIds).distinct()
+                    currentMap[existing.id] = existing.copy(
+                        name = incoming.name,
+                        songIds = mergedSongIds
+                    )
+                } else {
+                    currentMap[incoming.id] = incoming
+                }
+            }
+            _playlists.value = currentMap.values.sortedByDescending { it.createdAt }
+        }
+        persistData()
+    }
 }

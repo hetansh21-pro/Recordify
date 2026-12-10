@@ -19,15 +19,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,12 +45,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.KeyboardOptions
 import com.audiovault.app.core.recommendation.VibeCategory
+import com.audiovault.app.core.sync.TvSyncUiState
 import com.audiovault.app.data.repository.UserSettings
 import com.audiovault.app.ui.recordings.RecordingsViewModel
 import com.audiovault.app.ui.theme.SpotifyGreenBright
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 10-Foot TV Settings Screen for Recordify TV.
@@ -60,6 +75,11 @@ fun TvSettingsView(
     modifier: Modifier = Modifier
 ) {
     var historyClearedMessage by remember { mutableStateOf(false) }
+    val syncState by viewModel.tvSyncState.collectAsState()
+    val pairConfig by viewModel.tvPairConfig.collectAsState()
+    var codeInput by remember { mutableStateOf("") }
+    var manualIpInput by remember { mutableStateOf("") }
+    var showManualIp by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -71,8 +91,342 @@ fun TvSettingsView(
         item {
             TvShelfHeader(
                 title = "Settings & Preferences",
-                subtitle = "Configure audio output, regional catalogs, and recommendation taste profile"
+                subtitle = "Link Mobile Recordify, configure audio output, and customize taste profile"
             )
+        }
+
+        // -------------------------------------------------------------
+        // 0. CONNECT WITH MOBILE RECORDIFY (PAIRING CODE SYNC)
+        // -------------------------------------------------------------
+        item {
+            Column {
+                Text(
+                    text = "CONNECT MOBILE RECORDIFY (FULL DATA & SONGS SYNC)",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = SpotifyGreenBright,
+                        letterSpacing = 1.sp
+                    ),
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF141B16),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (pairConfig.isPaired) SpotifyGreenBright.copy(alpha = 0.55f) else Color(0xFF2C2C2C)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        if (pairConfig.isPaired) {
+                            // Paired Mobile View
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = SpotifyGreenBright.copy(alpha = 0.2f),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = SpotifyGreenBright)
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Column {
+                                        Text(
+                                            text = "Connected: ${pairConfig.deviceName.ifBlank { "Mobile Recordify" }}",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        )
+                                        val lastSyncLabel = if (pairConfig.lastSyncTimestampMs > 0L) {
+                                            SimpleDateFormat("dd MMM, h:mm a", Locale.getDefault()).format(Date(pairConfig.lastSyncTimestampMs))
+                                        } else {
+                                            "Ready to sync"
+                                        }
+                                        val statsSuffix = when (val st = syncState) {
+                                            is TvSyncUiState.Connected -> " • ${st.syncedSongsCount} songs, ${st.syncedPlaylistsCount} playlists"
+                                            else -> ""
+                                        }
+                                        Text(
+                                            text = "Code ${pairConfig.pairCode} • Last synced: $lastSyncLabel$statsSuffix",
+                                            style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFB3B3B3))
+                                        )
+                                    }
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = SpotifyGreenBright,
+                                        modifier = Modifier.tvRemoteFocusable(
+                                            onClick = { viewModel.syncTvWithPairedMobile() },
+                                            shape = RoundedCornerShape(20.dp)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (syncState is TvSyncUiState.Syncing || syncState is TvSyncUiState.Connecting) {
+                                                CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                                            } else {
+                                                Icon(Icons.Default.Sync, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = if (syncState is TvSyncUiState.Syncing) "Syncing..." else "Sync Now",
+                                                color = Color.Black,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = Color(0xFF2A181D),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE91E63).copy(alpha = 0.5f)),
+                                        modifier = Modifier.tvRemoteFocusable(
+                                            onClick = {
+                                                codeInput = ""
+                                                viewModel.disconnectTvFromMobile()
+                                            },
+                                            shape = RoundedCornerShape(20.dp)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.LinkOff, contentDescription = null, tint = Color(0xFFE91E63), modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Disconnect",
+                                                color = Color(0xFFE91E63),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            // Unpaired Code Entry View (D-Pad Keypad + Keyboard Field)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Enter 6-Digit Code from Mobile Settings",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Open Recordify on your phone -> Settings -> Connect to Recordify TV. Both devices must be on the same Wi-Fi.",
+                                        style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFB3B3B3))
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFF1F1F1F),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
+                                    modifier = Modifier.tvRemoteFocusable(
+                                        onClick = { showManualIp = !showManualIp },
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                ) {
+                                    Text(
+                                        text = if (showManualIp) "Hide IP" else "Manual IP",
+                                        color = Color(0xFFB3B3B3),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = codeInput,
+                                    onValueChange = { raw ->
+                                        val digits = raw.filter { it.isDigit() }.take(6)
+                                        codeInput = digits
+                                    },
+                                    label = { Text("6-Digit Code") },
+                                    placeholder = { Text("e.g. 482910") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = SpotifyGreenBright,
+                                        unfocusedBorderColor = Color(0xFF383838),
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        focusedLabelColor = SpotifyGreenBright,
+                                        unfocusedLabelColor = Color(0xFF888888)
+                                    ),
+                                    modifier = Modifier.width(210.dp)
+                                )
+
+                                if (showManualIp) {
+                                    OutlinedTextField(
+                                        value = manualIpInput,
+                                        onValueChange = { manualIpInput = it },
+                                        label = { Text("Phone Wi-Fi IP") },
+                                        placeholder = { Text("192.168.1.10") },
+                                        singleLine = true,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = SpotifyGreenBright,
+                                            unfocusedBorderColor = Color(0xFF383838),
+                                            focusedTextColor = Color.White,
+                                            unfocusedTextColor = Color.White,
+                                            focusedLabelColor = SpotifyGreenBright,
+                                            unfocusedLabelColor = Color(0xFF888888)
+                                        ),
+                                        modifier = Modifier.width(210.dp)
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = if (codeInput.length == 6) SpotifyGreenBright else Color(0xFF282828),
+                                    modifier = Modifier.tvRemoteFocusable(
+                                        onClick = {
+                                            viewModel.pairTvWithMobileCode(codeInput, manualIpInput)
+                                        },
+                                        shape = RoundedCornerShape(24.dp)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (syncState is TvSyncUiState.Connecting || syncState is TvSyncUiState.Syncing) {
+                                            CircularProgressIndicator(
+                                                color = if (codeInput.length == 6) Color.Black else Color.White,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Default.Link,
+                                                contentDescription = null,
+                                                tint = if (codeInput.length == 6) Color.Black else Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Connect & Sync",
+                                            color = if (codeInput.length == 6) Color.Black else Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                }
+                            }
+
+                            // D-Pad Friendly On-Screen Number Row (0-9 + Backspace)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items((1..9).toList() + listOf(0)) { digit ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF222222),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .tvRemoteFocusable(
+                                                onClick = {
+                                                    if (codeInput.length < 6) {
+                                                        codeInput += digit.toString()
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp)
+                                            )
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = digit.toString(),
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 16.sp
+                                            )
+                                        }
+                                    }
+                                }
+                                item {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF282020),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF443333)),
+                                        modifier = Modifier
+                                            .height(44.dp)
+                                            .tvRemoteFocusable(
+                                                onClick = {
+                                                    if (codeInput.isNotEmpty()) {
+                                                        codeInput = codeInput.dropLast(1)
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp)
+                                            )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.Backspace, contentDescription = "Backspace", tint = Color.White, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Sync Status Message (Connecting / Syncing / Error)
+                        when (val st = syncState) {
+                            is TvSyncUiState.Connecting -> {
+                                Text(text = st.message, color = SpotifyGreenBright, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
+                            is TvSyncUiState.Syncing -> {
+                                Text(text = "Syncing all songs, playlists & preferences from ${st.deviceName}...", color = SpotifyGreenBright, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
+                            is TvSyncUiState.Error -> {
+                                Text(text = st.message, color = Color(0xFFFF6B81), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
+                            is TvSyncUiState.Connected -> {
+                                if (!pairConfig.isPaired) Unit else {
+                                    Text(
+                                        text = "All Mobile Recordify songs (${st.syncedSongsCount}) & playlists (${st.syncedPlaylistsCount}) are synced on TV!",
+                                        color = SpotifyGreenBright,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            TvSyncUiState.Idle -> Unit
+                        }
+                    }
+                }
+            }
         }
 
         // -------------------------------------------------------------

@@ -8,8 +8,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.audiovault.app.data.model.MusicPreferenceCatalog
@@ -17,6 +19,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "user_settings")
+
+data class TvPairConfig(
+    val pairCode: String = "",
+    val host: String = "",
+    val port: Int = 47474,
+    val deviceName: String = "",
+    val token: String = "",
+    val lastSyncTimestampMs: Long = 0L
+) {
+    val isPaired: Boolean get() = pairCode.isNotBlank() && host.isNotBlank() && token.isNotBlank()
+}
 
 data class RecentlyPlayedSearchItem(
     val id: String,
@@ -81,6 +94,18 @@ class UserPreferencesRepository(private val context: Context) {
         val KEY_PREFERRED_LANGUAGES = stringSetPreferencesKey("preferred_music_languages")
         val KEY_FAVORITE_GENRES = stringSetPreferencesKey("favorite_music_genres")
         val KEY_FAVORITE_ARTISTS = stringSetPreferencesKey("favorite_music_artists")
+
+        // Mobile <-> TV Sync Pairing Keys
+        val KEY_TV_SYNC_HOST_ENABLED = booleanPreferencesKey("tv_sync_host_enabled")
+        val KEY_TV_SYNC_PAIR_CODE = stringPreferencesKey("tv_sync_pair_code")
+        val KEY_TV_SYNC_HOST_TOKEN = stringPreferencesKey("tv_sync_host_token")
+
+        val KEY_TV_PAIRED_CODE = stringPreferencesKey("tv_paired_code")
+        val KEY_TV_PAIRED_HOST = stringPreferencesKey("tv_paired_host")
+        val KEY_TV_PAIRED_PORT = intPreferencesKey("tv_paired_port")
+        val KEY_TV_PAIRED_DEVICE_NAME = stringPreferencesKey("tv_paired_device_name")
+        val KEY_TV_PAIRED_TOKEN = stringPreferencesKey("tv_paired_token")
+        val KEY_TV_LAST_SYNC_MS = longPreferencesKey("tv_last_sync_ms")
     }
 
     val recentSearchesFlow: Flow<List<RecentlyPlayedSearchItem>> = context.dataStore.data.map { prefs ->
@@ -159,24 +184,177 @@ class UserPreferencesRepository(private val context: Context) {
                     }
             }
 
-            val outArray = JSONArray()
-            for (it in updatedList) {
-                val obj = JSONObject().apply {
-                    put("id", it.id)
-                    put("title", it.title)
-                    put("artist", it.artist)
-                    put("art", it.albumArtPath ?: "")
-                    put("online", it.isOnline)
-                    put("stream", it.streamUrl ?: "")
-                    put("ytId", it.youtubeVideoId ?: "")
-                    it.localRecordingId?.let { lid -> put("localId", lid) }
-                    put("isAlbum", it.isAlbum)
-                    put("albumId", it.albumId ?: "")
-                    put("ts", it.timestamp)
-                }
-                outArray.put(obj)
+            prefs[PreferencesKeys.KEY_RECENT_SEARCHES] = serializeRecentSearchItems(updatedList)
+        }
+    }
+
+    private fun serializeRecentSearchItems(items: List<RecentlyPlayedSearchItem>): String {
+        val outArray = JSONArray()
+        for (it in items) {
+            val obj = JSONObject().apply {
+                put("id", it.id)
+                put("title", it.title)
+                put("artist", it.artist)
+                put("art", it.albumArtPath ?: "")
+                put("online", it.isOnline)
+                put("stream", it.streamUrl ?: "")
+                put("ytId", it.youtubeVideoId ?: "")
+                it.localRecordingId?.let { lid -> put("localId", lid) }
+                put("isAlbum", it.isAlbum)
+                put("albumId", it.albumId ?: "")
+                put("ts", it.timestamp)
             }
-            prefs[PreferencesKeys.KEY_RECENT_SEARCHES] = outArray.toString()
+            outArray.put(obj)
+        }
+        return outArray.toString()
+    }
+
+    suspend fun getRecentSearchItemsSnapshot(): List<RecentlyPlayedSearchItem> {
+        return recentSearchesFlow.first()
+    }
+
+    suspend fun mergeSyncedRecentSearches(syncedItems: List<RecentlyPlayedSearchItem>) {
+        if (syncedItems.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val currentList = try {
+                val jsonStr = prefs[PreferencesKeys.KEY_RECENT_SEARCHES] ?: ""
+                val array = JSONArray(jsonStr)
+                val list = mutableListOf<RecentlyPlayedSearchItem>()
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    list.add(
+                        RecentlyPlayedSearchItem(
+                            id = obj.getString("id"),
+                            title = obj.getString("title"),
+                            artist = obj.getString("artist"),
+                            albumArtPath = obj.optString("art").takeIf { it.isNotBlank() },
+                            isOnline = obj.optBoolean("online", false),
+                            streamUrl = obj.optString("stream").takeIf { it.isNotBlank() },
+                            youtubeVideoId = obj.optString("ytId").takeIf { it.isNotBlank() },
+                            localRecordingId = if (obj.has("localId")) obj.getLong("localId") else null,
+                            isAlbum = obj.optBoolean("isAlbum", false),
+                            albumId = obj.optString("albumId").takeIf { it.isNotBlank() },
+                            timestamp = obj.optLong("ts", 0L)
+                        )
+                    )
+                }
+                list
+            } catch (_: Exception) {
+                mutableListOf()
+            }
+
+            val merged = (syncedItems + currentList)
+                .sortedByDescending { it.timestamp }
+                .distinctBy { "${it.title.trim().lowercase()}|${it.artist.trim().lowercase()}" }
+                .take(50)
+
+            prefs[PreferencesKeys.KEY_RECENT_SEARCHES] = serializeRecentSearchItems(merged)
+        }
+    }
+
+    val tvSyncHostEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[PreferencesKeys.KEY_TV_SYNC_HOST_ENABLED] ?: true
+    }
+
+    val tvPairConfigFlow: Flow<TvPairConfig> = context.dataStore.data.map { prefs ->
+        TvPairConfig(
+            pairCode = prefs[PreferencesKeys.KEY_TV_PAIRED_CODE] ?: "",
+            host = prefs[PreferencesKeys.KEY_TV_PAIRED_HOST] ?: "",
+            port = prefs[PreferencesKeys.KEY_TV_PAIRED_PORT] ?: 47474,
+            deviceName = prefs[PreferencesKeys.KEY_TV_PAIRED_DEVICE_NAME] ?: "",
+            token = prefs[PreferencesKeys.KEY_TV_PAIRED_TOKEN] ?: "",
+            lastSyncTimestampMs = prefs[PreferencesKeys.KEY_TV_LAST_SYNC_MS] ?: 0L
+        )
+    }
+
+    suspend fun getOrCreateMobilePairCredentials(): Pair<String, String> {
+        var code = ""
+        var token = ""
+        context.dataStore.edit { prefs ->
+            val existingCode = prefs[PreferencesKeys.KEY_TV_SYNC_PAIR_CODE].orEmpty()
+            val existingToken = prefs[PreferencesKeys.KEY_TV_SYNC_HOST_TOKEN].orEmpty()
+            if (existingCode.length == 6 && existingToken.isNotBlank()) {
+                code = existingCode
+                token = existingToken
+            } else {
+                code = (100000..999999).random().toString()
+                token = java.util.UUID.randomUUID().toString().replace("-", "")
+                prefs[PreferencesKeys.KEY_TV_SYNC_PAIR_CODE] = code
+                prefs[PreferencesKeys.KEY_TV_SYNC_HOST_TOKEN] = token
+            }
+        }
+        return code to token
+    }
+
+    suspend fun regenerateMobilePairCredentials(): Pair<String, String> {
+        val code = (100000..999999).random().toString()
+        val token = java.util.UUID.randomUUID().toString().replace("-", "")
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.KEY_TV_SYNC_PAIR_CODE] = code
+            prefs[PreferencesKeys.KEY_TV_SYNC_HOST_TOKEN] = token
+        }
+        return code to token
+    }
+
+    suspend fun setTvSyncHostEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.KEY_TV_SYNC_HOST_ENABLED] = enabled
+        }
+    }
+
+    suspend fun saveTvPairConfig(config: TvPairConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.KEY_TV_PAIRED_CODE] = config.pairCode
+            prefs[PreferencesKeys.KEY_TV_PAIRED_HOST] = config.host
+            prefs[PreferencesKeys.KEY_TV_PAIRED_PORT] = config.port
+            prefs[PreferencesKeys.KEY_TV_PAIRED_DEVICE_NAME] = config.deviceName
+            prefs[PreferencesKeys.KEY_TV_PAIRED_TOKEN] = config.token
+            prefs[PreferencesKeys.KEY_TV_LAST_SYNC_MS] = config.lastSyncTimestampMs
+        }
+    }
+
+    suspend fun clearTvPairConfig() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(PreferencesKeys.KEY_TV_PAIRED_CODE)
+            prefs.remove(PreferencesKeys.KEY_TV_PAIRED_HOST)
+            prefs.remove(PreferencesKeys.KEY_TV_PAIRED_PORT)
+            prefs.remove(PreferencesKeys.KEY_TV_PAIRED_DEVICE_NAME)
+            prefs.remove(PreferencesKeys.KEY_TV_PAIRED_TOKEN)
+            prefs.remove(PreferencesKeys.KEY_TV_LAST_SYNC_MS)
+        }
+    }
+
+    suspend fun applySyncedProfileSettings(
+        userName: String,
+        countryCode: String,
+        countryName: String,
+        primaryLanguage: String,
+        preferredLanguages: Set<String>,
+        favoriteGenres: Set<String>,
+        favoriteArtists: Set<String>
+    ) {
+        context.dataStore.edit { prefs ->
+            if (userName.isNotBlank()) {
+                prefs[PreferencesKeys.KEY_USER_NAME] = userName
+                prefs[PreferencesKeys.KEY_HAS_PROMPTED_NAME] = true
+            }
+            if (countryCode.isNotBlank() && countryName.isNotBlank()) {
+                prefs[PreferencesKeys.KEY_USER_COUNTRY_CODE] = countryCode
+                prefs[PreferencesKeys.KEY_USER_COUNTRY_NAME] = countryName
+            }
+            if (primaryLanguage.isNotBlank()) {
+                prefs[PreferencesKeys.KEY_PRIMARY_LANGUAGE] = primaryLanguage
+            }
+            if (preferredLanguages.isNotEmpty()) {
+                prefs[PreferencesKeys.KEY_PREFERRED_LANGUAGES] = preferredLanguages
+            }
+            if (favoriteGenres.isNotEmpty()) {
+                prefs[PreferencesKeys.KEY_FAVORITE_GENRES] = favoriteGenres
+            }
+            if (favoriteArtists.isNotEmpty()) {
+                val existing = prefs[PreferencesKeys.KEY_FAVORITE_ARTISTS] ?: emptySet()
+                prefs[PreferencesKeys.KEY_FAVORITE_ARTISTS] = existing + favoriteArtists
+            }
         }
     }
 

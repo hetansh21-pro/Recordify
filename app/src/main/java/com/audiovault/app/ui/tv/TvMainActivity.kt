@@ -31,6 +31,8 @@ class TvMainActivity : ComponentActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        (applicationContext as? com.audiovault.app.AudioVaultApplication)?.container?.tvSyncClient?.autoSyncIfPairedOnStartup()
+
         setContent {
             AudioVaultTheme {
                 var showSplash by remember { mutableStateOf(true) }

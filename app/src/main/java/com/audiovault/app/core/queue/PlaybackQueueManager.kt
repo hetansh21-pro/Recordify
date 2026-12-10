@@ -518,11 +518,21 @@ class PlaybackQueueManager(
             transitionMutex.withLock {
                 if (currentGenerationId.get() == genId && newCandidates.isNotEmpty()) {
                     val existing = _queueState.value.upcomingQueue
-                    val existingKeys = existing.map { it.id }.toSet()
-                    val filtered = newCandidates.filter { !existingKeys.contains(it.id) && it.id != seed.id }
+                    // Preserve manually queued tracks and real already-fetched tracks; replace temporary "Instant Seed" placeholders
+                    val nonPlaceholderExisting = existing.filter {
+                        it.isUserQueued || it.recommendationReason?.startsWith("Instant Seed") != true
+                    }
+                    val existingIds = nonPlaceholderExisting.map { it.id }.toSet()
+                    val existingTitles = nonPlaceholderExisting.map { it.title }.toSet()
+                    val filtered = newCandidates.filter { cand ->
+                        !existingIds.contains(cand.id) &&
+                            cand.id != seed.id &&
+                            !SmartVibeQueueEngine.hasSimilarOrMatchingName(seed.title, cand.title) &&
+                            existingTitles.none { t -> SmartVibeQueueEngine.hasSimilarOrMatchingName(t, cand.title) }
+                    }
 
                     _queueState.update {
-                        it.copy(upcomingQueue = it.upcomingQueue + filtered)
+                        it.copy(upcomingQueue = nonPlaceholderExisting + filtered)
                     }
                 }
             }
@@ -587,7 +597,10 @@ class PlaybackQueueManager(
                     return@filter false
                 }
 
-                // Strict title root deduplication (e.g. Apna Bana Le or Gehra Hua across different artist credits)
+                // Strict title root & name-token deduplication (prevents same-name covers/versions/remakes)
+                if (SmartVibeQueueEngine.hasSimilarOrMatchingName(seed.title, cand.normalizedTitle)) {
+                    return@filter false
+                }
                 val candNormTitle = TrackMatcher.normalize(cand.normalizedTitle)
                 if (candNormTitle.isBlank()) return@filter false
                 val isDuplicateTitle = seenNormalizedTitles.any { existing ->
@@ -595,7 +608,7 @@ class PlaybackQueueManager(
                     (existing.length >= 4 && candNormTitle.length >= 4 && (
                         existing.contains(candNormTitle) ||
                         candNormTitle.contains(existing) ||
-                        TrackMatcher.similarity(existing, candNormTitle) >= 0.80
+                        TrackMatcher.similarity(existing, candNormTitle) >= 0.65
                     ))
                 }
                 if (isDuplicateTitle) {
@@ -670,10 +683,11 @@ class PlaybackQueueManager(
                 val candNormTitle = TrackMatcher.normalize(cand.title)
                 if (seenNormalizedTitles.any { existing ->
                     existing == candNormTitle ||
+                    SmartVibeQueueEngine.hasSimilarOrMatchingName(existing, cand.title) ||
                     (existing.length >= 4 && candNormTitle.length >= 4 && (
                         existing.contains(candNormTitle) ||
                         candNormTitle.contains(existing) ||
-                        TrackMatcher.similarity(existing, candNormTitle) >= 0.80
+                        TrackMatcher.similarity(existing, candNormTitle) >= 0.65
                     ))
                 }) {
                     continue
@@ -709,10 +723,11 @@ class PlaybackQueueManager(
                     val candNormTitle = TrackMatcher.normalize(cand.title)
                     if (seenNormalizedTitles.any { existing ->
                         existing == candNormTitle ||
+                        SmartVibeQueueEngine.hasSimilarOrMatchingName(existing, cand.title) ||
                         (existing.length >= 4 && candNormTitle.length >= 4 && (
                             existing.contains(candNormTitle) ||
                             candNormTitle.contains(existing) ||
-                            TrackMatcher.similarity(existing, candNormTitle) >= 0.80
+                            TrackMatcher.similarity(existing, candNormTitle) >= 0.65
                         ))
                     }) {
                         continue

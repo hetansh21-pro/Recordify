@@ -66,9 +66,12 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -89,6 +92,11 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsState()
     val recordingCount by viewModel.recordingCount.collectAsState()
     val totalStorageBytes by viewModel.totalStorageBytes.collectAsState()
+    val mobileSyncState by viewModel.mobileSyncState.collectAsState()
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.refreshMobileSyncNetworkInfo()
+    }
 
     var showClearConfirmDialog by remember { mutableStateOf(false) }
     var showCountryDialog by remember { mutableStateOf(false) }
@@ -122,6 +130,143 @@ fun SettingsScreen(
             )
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // SECTION: CONNECT TO RECORDIFY TV (Pairing Code & Sync Host)
+            SettingsSectionHeader(title = "CONNECT TO RECORDIFY TV")
+
+            SettingsGroupCard {
+                SettingsSwitchRow(
+                    icon = Icons.Default.Tv,
+                    title = "Share Songs & Data to TV",
+                    subtitle = if (mobileSyncState.isEnabled) {
+                        "Enter this 6-digit code in Recordify TV Settings on the same Wi-Fi"
+                    } else {
+                        "Turn on to link your TV app and sync all songs & playlists"
+                    },
+                    checked = mobileSyncState.isEnabled,
+                    onCheckedChange = { viewModel.setTvSyncHostEnabled(it) }
+                )
+
+                if (mobileSyncState.isEnabled) {
+                    SettingsDivider()
+
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        val formattedCode = mobileSyncState.pairCode
+                            .takeIf { it.length == 6 }
+                            ?.let { "${it.substring(0, 3)} ${it.substring(3, 6)}" }
+                            ?: "------"
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF122316),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, SpotifyGreenBright.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "TV PAIRING CODE",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = SpotifyGreenBright,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = formattedCode,
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 4.sp
+                                        )
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color(0xFF1F3824),
+                                    modifier = Modifier.clickable { viewModel.regenerateTvPairCode() }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "New Code",
+                                            tint = SpotifyGreenBright,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "New Code",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                color = SpotifyGreenBright,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Wifi,
+                                    contentDescription = null,
+                                    tint = if (mobileSyncState.localIp != null && mobileSyncState.isRunning) SpotifyGreenBright else Color(0xFF909090),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = when {
+                                        mobileSyncState.connectedTvName != null ->
+                                            "Connected: ${mobileSyncState.connectedTvName} (${mobileSyncState.localIp ?: "Wi-Fi"})"
+                                        mobileSyncState.localIp != null && mobileSyncState.isRunning ->
+                                            "Ready on Wi-Fi: ${mobileSyncState.localIp}"
+                                        else ->
+                                            "Connect phone & TV to same Wi-Fi / Hotspot"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = if (mobileSyncState.connectedTvName != null) SpotifyGreenBright else Color(0xFFB3B3B3)
+                                    )
+                                )
+                            }
+
+                            Text(
+                                text = "Refresh",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = SpotifyGreenBright,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                modifier = Modifier
+                                    .clickable { viewModel.refreshMobileSyncNetworkInfo() }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
 
             // SECTION: MUSIC PREFERENCES & REGION
             SettingsSectionHeader(title = "MUSIC PREFERENCES & REGION")

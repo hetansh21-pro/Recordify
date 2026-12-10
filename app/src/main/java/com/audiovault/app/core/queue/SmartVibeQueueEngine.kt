@@ -144,9 +144,45 @@ object SmartVibeQueueEngine {
         return SongVibeType.GENERAL
     }
 
+    private val FILLER_TITLE_WORDS = setOf(
+        "remix", "lofi", "slowed", "reverb", "version", "from", "soundtrack", "official",
+        "video", "audio", "reprise", "unplugged", "female", "male", "full", "song", "songs",
+        "part", "title", "track", "feat", "featuring", "with", "original", "motion", "picture"
+    )
+
     /**
-     * Instantly seeds the upcoming queue with 10+ matching tracks when a user manually starts a song,
-     * ensuring immediate zero-latency era and vibe consistency.
+     * Checks whether [candidateTitle] has the same or overly similar name/keywords as [seedTitle]
+     * so searched songs never auto-queue other songs with matching names (e.g. remakes, reprises, covers).
+     */
+    fun hasSimilarOrMatchingName(seedTitle: String, candidateTitle: String): Boolean {
+        val normSeed = com.audiovault.app.core.intelligence.TrackMatcher.normalize(seedTitle)
+        val normCand = com.audiovault.app.core.intelligence.TrackMatcher.normalize(candidateTitle)
+        if (normSeed.isBlank() || normCand.isBlank()) return false
+        if (normSeed == normCand) return true
+        if (normSeed.length >= 4 && normCand.length >= 4 &&
+            (normSeed.contains(normCand) || normCand.contains(normSeed))) {
+            return true
+        }
+        if (com.audiovault.app.core.intelligence.TrackMatcher.similarity(normSeed, normCand) >= 0.65) {
+            return true
+        }
+
+        val seedTokens = normSeed.split(" ")
+            .filter { it.length >= 4 && !FILLER_TITLE_WORDS.contains(it) }
+            .toSet()
+        val candTokens = normCand.split(" ")
+            .filter { it.length >= 4 && !FILLER_TITLE_WORDS.contains(it) }
+            .toSet()
+        if (seedTokens.isNotEmpty() && candTokens.isNotEmpty()) {
+            val shared = seedTokens.intersect(candTokens)
+            if (shared.isNotEmpty()) return true
+        }
+        return false
+    }
+
+    /**
+     * Instantly seeds the upcoming queue with a couple of matching tracks when a user manually starts a song,
+     * ensuring immediate zero-latency era and vibe consistency until live VibeFlow candidates replace them.
      */
     fun getInstantSeedQueue(
         seed: QueueItem,
@@ -190,16 +226,12 @@ object SmartVibeQueueEngine {
             }
         }
 
-        // Filter out the seed track itself, enforce era compatibility, and STRICTLY exclude English if not preferred
-        val seedTitleNorm = com.audiovault.app.core.intelligence.TrackMatcher.normalize(seed.title)
+        // Filter out the seed track itself and any name-matching track, enforce era & language rules
         val seedArtistNorm = seed.artist.lowercase().trim()
 
         val filteredSongs = sourceSongs
             .filter { song ->
-                val sTitleNorm = com.audiovault.app.core.intelligence.TrackMatcher.normalize(song.title)
-                val sArtist = song.artist.lowercase().trim()
-                if (song.id == seed.id || sTitleNorm == seedTitleNorm ||
-                    (seedTitleNorm.length >= 4 && sTitleNorm.length >= 4 && com.audiovault.app.core.intelligence.TrackMatcher.similarity(sTitleNorm, seedTitleNorm) >= 0.80)) {
+                if (song.id == seed.id || hasSimilarOrMatchingName(seed.title, song.title)) {
                     return@filter false
                 }
                 // If user did not select English, strictly filter out any English/Western songs
@@ -214,36 +246,26 @@ object SmartVibeQueueEngine {
             }
             .distinctBy { com.audiovault.app.core.intelligence.TrackMatcher.normalize(it.title) }
 
-        // Apply artist diversity: max 2 songs per artist, zero consecutive songs by the same artist
+        // Keep only 2 instant placeholder tracks for zero-latency Skip Next; live online VibeFlow replaces them
         val diverseInstantList = mutableListOf<OnlineSongModel>()
-        val artistCount = mutableMapOf<String, Int>()
         var lastArtist = seedArtistNorm.split(",", "&", "feat.", "/", "ft.").firstOrNull()?.trim() ?: ""
 
         for (song in filteredSongs) {
             val primaryArtist = song.artist.split(",", "&", "feat.", "/", "ft.").firstOrNull()?.trim()?.lowercase() ?: ""
             if (primaryArtist.isNotBlank() && primaryArtist == lastArtist) continue
-            val count = artistCount.getOrDefault(primaryArtist, 0)
-            if (count >= 2 && primaryArtist.isNotBlank()) continue
 
             diverseInstantList.add(song)
             if (primaryArtist.isNotBlank()) {
-                artistCount[primaryArtist] = count + 1
                 lastArtist = primaryArtist
             }
-            if (diverseInstantList.size >= 12) break
+            if (diverseInstantList.size >= 2) break
         }
 
-        // Fallback to fill up to 12 if needed without duplicate titles
-        if (diverseInstantList.size < 12) {
-            for (song in filteredSongs) {
-                if (diverseInstantList.none { it.id == song.id }) {
-                    diverseInstantList.add(song)
-                    if (diverseInstantList.size >= 12) break
-                }
-            }
+        if (diverseInstantList.isEmpty() && filteredSongs.isNotEmpty()) {
+            diverseInstantList.addAll(filteredSongs.take(2))
         }
 
-        return diverseInstantList.map { QueueItem.fromOnlineSong(it, "Smart Auto-Queue • ${vibe.name.replace("_", " ")}") }
+        return diverseInstantList.map { QueueItem.fromOnlineSong(it, "Instant Seed • ${vibe.name.replace("_", " ")}") }
     }
 
     /**
@@ -318,17 +340,13 @@ object SmartVibeQueueEngine {
 
         val queries = mutableListOf<String>()
 
-        if (!seed.album.isNullOrBlank() && !seed.album.equals("Recordify", ignoreCase = true) && !seed.album.equals("Soundtrack", ignoreCase = true)) {
-            queries.add("${seed.album} songs")
-        }
-        if (primaryArtist.isNotBlank()) {
-            queries.add("$primaryArtist best songs")
-        }
-
-        // Weave in 2-3 affinity artists matching the seed artist's vibe to guarantee recommendation diversity
-        val affinityArtists = getAffinityArtists(primaryArtist, vibe).shuffled().take(3)
+        // Lead with 3 different affinity artists so the next songs are genuinely different & fresh
+        val affinityArtists = getAffinityArtists(primaryArtist, vibe)
+            .filter { !it.equals(primaryArtist, ignoreCase = true) }
+            .shuffled()
+            .take(3)
         for (affinity in affinityArtists) {
-            queries.add("$affinity $lang top songs")
+            queries.add("$affinity $lang hit songs")
         }
 
         when {
@@ -338,28 +356,33 @@ object SmartVibeQueueEngine {
             }
 
             vibe == SongVibeType.PARTY_PUNJABI -> {
-                queries.add("Punjabi top hits dance superhit")
-                queries.add("High energy party bhangra songs")
+                queries.add("Latest Punjabi top hits 2025 2026")
+                queries.add("New party bhangra superhit songs")
             }
 
             vibe == SongVibeType.CHILL_LOFI -> {
-                queries.add("Chill lofi acoustic $lang songs")
-                queries.add("Acoustic study relax beats $lang")
+                queries.add("Chill acoustic $lang indie songs")
+                queries.add("New soulful acoustic $lang songs")
             }
 
             vibe == SongVibeType.ROMANTIC -> {
-                queries.add("Romantic $lang love melodies superhit")
-                queries.add("Soulful romantic $lang songs")
+                queries.add("New romantic $lang songs 2025 2026")
+                queries.add("Soulful romantic $lang superhit melodies")
             }
 
             era == SongEra.NEW_MODERN -> {
-                queries.add("Latest $lang chartbusters 2024 2025")
-                queries.add("Trending new $lang songs viral")
+                queries.add("Latest $lang chartbusters 2025 2026")
+                queries.add("Trending new $lang songs viral hits")
             }
 
             else -> {
-                queries.add("$lang superhit songs")
+                queries.add("Latest $lang trending hits 2025 2026")
+                queries.add("$lang superhit new songs")
             }
+        }
+
+        if (primaryArtist.isNotBlank()) {
+            queries.add("$primaryArtist new hit songs")
         }
 
         return queries.distinct()

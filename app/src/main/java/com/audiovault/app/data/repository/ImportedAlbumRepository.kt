@@ -229,4 +229,24 @@ class ImportedAlbumRepository(private val context: Context) {
             persistData()
         }
     }
+
+    /**
+     * Merges imported albums/playlists synced from Mobile Recordify without duplicating existing items.
+     */
+    fun mergeSyncedAlbums(syncedAlbums: List<OnlineAlbumModel>) {
+        if (syncedAlbums.isEmpty()) return
+        val current = _importedAlbums.value.toMutableList()
+        for (incoming in syncedAlbums) {
+            val idx = current.indexOfFirst {
+                it.id == incoming.id || (it.title.equals(incoming.title, ignoreCase = true) && it.artist.equals(incoming.artist, ignoreCase = true))
+            }
+            if (idx >= 0) {
+                current[idx] = incoming
+            } else {
+                current.add(0, incoming)
+            }
+        }
+        _importedAlbums.value = current
+        persistData()
+    }
 }

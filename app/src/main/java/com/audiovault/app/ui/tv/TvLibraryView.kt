@@ -95,12 +95,18 @@ fun TvLibraryView(
     }
     val savedRecordings = remember(allRecordings) {
         allRecordings.filter { rec ->
-            rec.filePath.isNotBlank() &&
-            !rec.filePath.startsWith("http://") &&
-            !rec.filePath.startsWith("https://") &&
-            rec.sourcePackage != "com.audiovault.online" &&
-            java.io.File(rec.filePath).exists()
+            val isSyncedMobile = rec.sourcePackage == com.audiovault.app.core.sync.SyncProtocol.SYNCED_MOBILE_SOURCE &&
+                rec.filePath.isNotBlank()
+            val isLocalPhysical = rec.filePath.isNotBlank() &&
+                !rec.filePath.startsWith("http://") &&
+                !rec.filePath.startsWith("https://") &&
+                rec.sourcePackage != "com.audiovault.online" &&
+                java.io.File(rec.filePath).exists()
+            isSyncedMobile || isLocalPhysical
         }
+    }
+    val userPlaylistAlbums = remember(playlists, allRecordings) {
+        playlists.map { it.toOnlineAlbumModel(allRecordings) }
     }
 
     var selectedFilterPill by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("All") }
@@ -319,7 +325,7 @@ fun TvLibraryView(
                     }
                 }
                 "PLAYLISTS" -> {
-                    val allPlaylists = CuratedAlbumCatalog.curatedAlbums
+                    val allPlaylists = userPlaylistAlbums + importedAlbums + CuratedAlbumCatalog.curatedAlbums
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 32.dp)
@@ -640,6 +646,11 @@ fun TvLibraryView(
 
                     // 3. User & Curated Playlists
                     if (selectedFilterPill == "All" || selectedFilterPill == "Playlists") {
+                        userPlaylistAlbums.forEach { album ->
+                            item {
+                                TvAlbumCard(album = album, onClick = { onOpenAlbum(album) })
+                            }
+                        }
                         val displayPlaylists = CuratedAlbumCatalog.curatedAlbums.take(4)
                         displayPlaylists.forEach { album ->
                             item {

@@ -1217,7 +1217,7 @@ fun SearchScreen(
                                         onPlayClick = {
                                             keyboardController?.hide()
                                             focusManager.clearFocus()
-                                            viewModel.playOnlineSong(onlineSong, upcomingSongs = cleanUpcomingQueue(onlineSong))
+                                            viewModel.playOnlineSong(onlineSong, upcomingSongs = null)
                                         },
                                         onDownloadClick = { viewModel.downloadOnlineSong(onlineSong) },
                                         onCancelDownload = { viewModel.cancelDownload(onlineSong.id) },
@@ -1291,7 +1291,7 @@ fun SearchScreen(
                                                 onPlayClick = {
                                                     keyboardController?.hide()
                                                     focusManager.clearFocus()
-                                                    viewModel.playOnlineSong(remixSong, upcomingSongs = cleanUpcomingQueue(remixSong))
+                                                    viewModel.playOnlineSong(remixSong, upcomingSongs = null)
                                                 },
                                                 onDownloadClick = { viewModel.downloadOnlineSong(remixSong) },
                                                 onCancelDownload = { viewModel.cancelDownload(remixSong.id) },
@@ -1434,8 +1434,7 @@ fun SearchScreen(
                                         onPlayClick = {
                                             keyboardController?.hide()
                                             focusManager.clearFocus()
-                                            val upcoming = ytSongs.drop(ytSongs.indexOf(ytSong) + 1)
-                                            viewModel.playOnlineSong(ytSong, upcomingSongs = upcoming)
+                                            viewModel.playOnlineSong(ytSong, upcomingSongs = null)
                                         },
                                         onDownloadClick = { viewModel.downloadOnlineSong(ytSong) },
                                         onCancelDownload = { viewModel.cancelDownload(ytSong.id) },

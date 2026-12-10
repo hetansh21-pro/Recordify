@@ -30,6 +30,9 @@ class MainActivity : ComponentActivity() {
 
         handleUpdateIntent(intent)
 
+        // Ensure Mobile <-> TV local sync server is ready so TV can connect with the pairing code
+        (applicationContext as? AudioVaultApplication)?.container?.mobileSyncServer?.ensureStartedIfEnabled()
+
         enableEdgeToEdge()
 
         setContent {

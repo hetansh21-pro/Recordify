@@ -250,4 +250,61 @@ class RecordingRepository(
         fileManager.clearAllRecordingFiles()
         recordingDao.deleteAllRecordings()
     }
+
+    /**
+     * Upserts songs synced from Mobile Recordify into TV's database, returning a map of
+     * Mobile Recording ID -> TV Recording ID so playlists and liked songs remap cleanly without ID collisions.
+     */
+    suspend fun upsertSyncedMobileRecordings(syncedList: List<RecordingEntity>): Map<Long, Long> {
+        val idMapping = mutableMapOf<Long, Long>()
+        if (syncedList.isEmpty()) return idMapping
+
+        val existingAll = recordingDao.getAllRecordings()
+        for (remote in syncedList) {
+            val mobileId = remote.id
+            val existing = existingAll.firstOrNull { local ->
+                local.sourcePackage == "com.audiovault.synced_mobile" &&
+                    local.title.equals(remote.title, ignoreCase = true) &&
+                    (local.artist ?: "").equals(remote.artist ?: "", ignoreCase = true)
+            } ?: recordingDao.findRecordingByTitleAndArtist(remote.title, remote.artist)
+
+            if (existing != null) {
+                // Only update stream/art URL if it is a synced entry or missing physical file
+                val isPhysicalLocal = !existing.filePath.startsWith("http://") &&
+                    !existing.filePath.startsWith("https://") &&
+                    File(existing.filePath).exists()
+                val updated = if (isPhysicalLocal) {
+                    existing.copy(
+                        albumArtPath = existing.albumArtPath ?: remote.albumArtPath,
+                        album = existing.album ?: remote.album,
+                        lyrics = existing.lyrics ?: remote.lyrics
+                    )
+                } else {
+                    existing.copy(
+                        filePath = remote.filePath,
+                        fileName = remote.fileName,
+                        albumArtPath = remote.albumArtPath ?: existing.albumArtPath,
+                        album = remote.album ?: existing.album,
+                        lyrics = remote.lyrics ?: existing.lyrics,
+                        durationMs = if (remote.durationMs > 0L) remote.durationMs else existing.durationMs,
+                        fileSizeBytes = remote.fileSizeBytes,
+                        bitrateKbps = remote.bitrateKbps,
+                        sourcePackage = "com.audiovault.synced_mobile",
+                        isIdentifiedSong = remote.isIdentifiedSong
+                    )
+                }
+                recordingDao.updateRecording(updated)
+                idMapping[mobileId] = existing.id
+            } else {
+                val toInsert = remote.copy(
+                    id = 0L,
+                    sourcePackage = "com.audiovault.synced_mobile",
+                    isProcessing = false
+                )
+                val insertedId = recordingDao.insertRecording(toInsert)
+                idMapping[mobileId] = insertedId
+            }
+        }
+        return idMapping
+    }
 }
