@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -322,6 +323,24 @@ fun TvSearchView(
                                                 try {
                                                     capsuleFocusRequester.requestFocus()
                                                 } catch (_: Exception) {}
+                                                true
+                                            }
+                                            Key.DirectionUp -> {
+                                                isEditingText = false
+                                                keyboardController?.hide()
+                                                onNavigateUpToHeader()
+                                                true
+                                            }
+                                            Key.DirectionDown -> {
+                                                isEditingText = false
+                                                keyboardController?.hide()
+                                                try {
+                                                    firstContentFocusRequester.requestFocus()
+                                                } catch (_: Exception) {
+                                                    try {
+                                                        capsuleFocusRequester.requestFocus()
+                                                    } catch (_: Exception) {}
+                                                }
                                                 true
                                             }
                                             Key.Enter, Key.NumPadEnter -> {
@@ -603,6 +622,15 @@ fun TvSearchView(
                             ),
                             modifier = Modifier
                                 .height(38.dp)
+                                .then(if (dIdx == 0) Modifier.focusRequester(firstContentFocusRequester) else Modifier)
+                                .onKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                        try {
+                                            capsuleFocusRequester.requestFocus()
+                                            true
+                                        } catch (_: Exception) { false }
+                                    } else false
+                                }
                                 .tvRemoteFocusable(
                                     onClick = { selectedDivision = div },
                                     shape = RoundedCornerShape(50),
@@ -633,10 +661,19 @@ fun TvSearchView(
                         border = androidx.compose.foundation.BorderStroke(1.dp, SpotifyGreenBright),
                         modifier = Modifier
                             .height(38.dp)
+                            .onKeyEvent { keyEvent ->
+                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                    try {
+                                        capsuleFocusRequester.requestFocus()
+                                        true
+                                    } catch (_: Exception) { false }
+                                } else false
+                            }
                             .tvRemoteFocusable(
                                 onClick = { showImportAlbumDialog = true },
                                 shape = RoundedCornerShape(50),
-                                focusScale = 1.08f
+                                focusScale = 1.08f,
+                                isRightBoundary = true
                             )
                     ) {
                         Row(
@@ -812,7 +849,6 @@ fun TvSearchView(
 
                         itemsIndexed(searchResults) { sIdx, song ->
                             val isLiked = likedSongIds.contains(song.id.hashCode().toLong())
-                            val isFirstResult = matchingArtists.isEmpty() && matchingAlbums.isEmpty() && sIdx == 0
                             TvSimpleSearchSongRow(
                                 song = song,
                                 isLiked = isLiked,
@@ -823,25 +859,9 @@ fun TvSearchView(
                                     viewModel.toggleLikedSong(song.id.hashCode().toLong())
                                 },
                                 modifier = Modifier
-                                    .then(if (isFirstResult) Modifier.focusRequester(firstContentFocusRequester) else Modifier)
                                     .onKeyEvent { keyEvent ->
-                                        if (keyEvent.type == KeyEventType.KeyDown) {
-                                            when (keyEvent.key) {
-                                                Key.DirectionUp -> {
-                                                    if (isFirstResult) {
-                                                        try {
-                                                            capsuleFocusRequester.requestFocus()
-                                                            true
-                                                        } catch (_: Exception) { false }
-                                                    } else false
-                                                }
-                                                Key.DirectionDown -> {
-                                                    if (sIdx == searchResults.lastIndex) true else false
-                                                }
-                                                Key.DirectionLeft -> true
-                                                Key.DirectionRight -> true
-                                                else -> false
-                                            }
+                                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionDown) {
+                                            sIdx == searchResults.lastIndex
                                         } else false
                                     }
                             )
@@ -912,17 +932,9 @@ fun TvSearchView(
                                 viewModel.toggleLikedSong(song.id.hashCode().toLong())
                             },
                             modifier = Modifier
-                                .then(if (yIdx == 0) Modifier.focusRequester(firstContentFocusRequester) else Modifier)
                                 .onKeyEvent { keyEvent ->
-                                    if (keyEvent.type == KeyEventType.KeyDown) {
-                                        when (keyEvent.key) {
-                                            Key.DirectionDown -> {
-                                                if (yIdx == ytSongs.lastIndex) true else false
-                                            }
-                                            Key.DirectionLeft -> true
-                                            Key.DirectionRight -> true
-                                            else -> false
-                                        }
+                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionDown) {
+                                        yIdx == ytSongs.lastIndex
                                     } else false
                                 }
                         )
@@ -960,9 +972,19 @@ fun TvSearchView(
                                 title = title,
                                 gradientColors = colors,
                                 onClick = { onSearchQueryChange(queryKey) },
-                                modifier = Modifier.onKeyEvent { keyEvent ->
+                                modifier = Modifier
+                                    .then(if (recentSearches.isEmpty() && mIdx == 0) Modifier.focusRequester(firstContentFocusRequester) else Modifier)
+                                    .onKeyEvent { keyEvent ->
                                     if (keyEvent.type == KeyEventType.KeyDown) {
                                         when (keyEvent.key) {
+                                            Key.DirectionUp -> {
+                                                if (recentSearches.isEmpty()) {
+                                                    try {
+                                                        capsuleFocusRequester.requestFocus()
+                                                        true
+                                                    } catch (_: Exception) { false }
+                                                } else false
+                                            }
                                             Key.DirectionLeft -> if (mIdx == 0) true else false
                                             Key.DirectionRight -> if (mIdx == moods.lastIndex) true else false
                                             else -> false
@@ -1037,73 +1059,89 @@ private fun TvSimpleSearchSongRow(
     onToggleLike: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val playRowFocusRequester = remember { FocusRequester() }
+    val likeFocusRequester = remember { FocusRequester() }
+
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = Color(0xFF161616),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF262626)),
-        modifier = modifier
-            .fillMaxWidth()
-            .tvRemoteFocusable(
-                onClick = onPlay,
-                shape = RoundedCornerShape(10.dp),
-                focusScale = 1.02f
-            )
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            TrackCoverArt(
-                albumArtPath = song.highResArtUrl,
-                title = song.title,
-                artist = song.artist,
-                size = 46.dp,
-                shape = RoundedCornerShape(8.dp)
-            )
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        fontSize = 14.sp
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(playRowFocusRequester)
+                    .focusProperties { right = likeFocusRequester }
+                    .tvRemoteFocusable(
+                        onClick = onPlay,
+                        shape = RoundedCornerShape(8.dp),
+                        focusScale = 1.02f,
+                        isLeftBoundary = true
+                    )
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TrackCoverArt(
+                    albumArtPath = song.highResArtUrl,
+                    title = song.title,
+                    artist = song.artist,
+                    size = 46.dp,
+                    shape = RoundedCornerShape(8.dp)
                 )
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            fontSize = 14.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${song.artist} • ${song.album ?: "Recordify"}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = Color(0xFF888888),
+                            fontSize = 12.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 Text(
-                    text = "${song.artist} • ${song.album ?: "Recordify"}",
+                    text = formatTvDuration(song.durationMs),
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = Color(0xFF888888),
                         fontSize = 12.sp
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.padding(horizontal = 12.dp)
                 )
             }
 
-            Text(
-                text = formatTvDuration(song.durationMs),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = Color(0xFF888888),
-                    fontSize = 12.sp
-                ),
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
+                    .focusRequester(likeFocusRequester)
+                    .focusProperties { left = playRowFocusRequester }
                     .tvRemoteFocusable(
                         onClick = onToggleLike,
                         shape = CircleShape,
-                        focusScale = 1.15f
+                        focusScale = 1.15f,
+                        isRightBoundary = true
                     ),
                 contentAlignment = Alignment.Center
             ) {

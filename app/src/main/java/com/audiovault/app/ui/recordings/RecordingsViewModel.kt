@@ -198,6 +198,9 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
     private val _isHomeLoading = MutableStateFlow(false)
     val isHomeLoading: StateFlow<Boolean> = _isHomeLoading.asStateFlow()
 
+    private val _isLivePluginSyncing = MutableStateFlow(false)
+    val isLivePluginSyncing: StateFlow<Boolean> = _isLivePluginSyncing.asStateFlow()
+
     val isShuffleEnabled: StateFlow<Boolean> = playbackQueueManager.queueState
         .map { it.isShuffleEnabled }
         .stateIn(
@@ -419,6 +422,17 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             playerEngine.playerState.collect { state ->
                 notificationManager.updateNotification(state)
+            }
+        }
+
+        // Mirror synced Spotify Home content from Mobile whenever TV completes a sync
+        viewModelScope.launch {
+            tvSyncClient.syncedSpotifyHomeContent.collect { syncedContent ->
+                if (syncedContent != null) {
+                    _homeContent.value = syncedContent
+                    _homeLatestReleases.value = syncedContent.latestReleases
+                    _homeTrendingSoundtracks.value = syncedContent.popularAlbumsAndSingles
+                }
             }
         }
     }
@@ -765,8 +779,19 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun loadHomeContent(forceRefresh: Boolean = false) {
+    fun loadHomeContent(forceRefresh: Boolean = true) {
         viewModelScope.launch {
+            val appContext = getApplication<AudioVaultApplication>()
+
+            // Instant zero-blank prefill from disk cache while fresh live plugin fetch runs
+            if (_homeContent.value.latestReleases.isEmpty()) {
+                com.audiovault.app.core.plugin.PluginRegistry.getInstantSpotifyHomeCache(appContext)?.let { instant ->
+                    _homeContent.value = instant
+                    _homeLatestReleases.value = instant.latestReleases
+                    _homeTrendingSoundtracks.value = instant.popularAlbumsAndSingles
+                }
+            }
+
             if (recommendationService.homeFeed.value.madeForYou.isEmpty() && _homeContent.value.popularAlbumsAndSingles.isEmpty()) {
                 _isHomeLoading.value = true
             }
@@ -791,24 +816,25 @@ class RecordingsViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
 
-                // 2. Fetch curated albums and singles in parallel with daily live Spotify home sync
+                // 2. Live Spotify Home Plugin fetch on every open (like HynStream addon catalog fetch)
                 val featuredJob = launch {
-                    if (_homeContent.value.popularAlbumsAndSingles.isEmpty() || forceRefresh) {
-                        try {
-                            val liveSpotify = com.audiovault.app.core.online.SpotifyLiveHomeSync.getLiveDailyHomeContent(
-                                context = getApplication<AudioVaultApplication>(),
-                                forceRefresh = forceRefresh
-                            )
-                            val content = com.audiovault.app.core.online.OnlineMusicSearchService.fetchHomeFeaturedContent(
-                                countryCode = currentSettings.userCountryCode,
-                                liveSpotifyContent = liveSpotify
-                            )
-                            _homeContent.value = content
-                            _homeLatestReleases.value = content.latestReleases
-                            _homeTrendingSoundtracks.value = content.popularAlbumsAndSingles
-                        } catch (e: Exception) {
-                            android.util.Log.e("Recordify/Home", "Error loading featured content", e)
-                        }
+                    _isLivePluginSyncing.value = true
+                    try {
+                        val liveSpotify = com.audiovault.app.core.plugin.PluginRegistry.fetchFreshSpotifyHome(
+                            context = appContext,
+                            forceRefresh = true
+                        )
+                        val content = com.audiovault.app.core.online.OnlineMusicSearchService.fetchHomeFeaturedContent(
+                            countryCode = currentSettings.userCountryCode,
+                            liveSpotifyContent = liveSpotify
+                        )
+                        _homeContent.value = content
+                        _homeLatestReleases.value = content.latestReleases
+                        _homeTrendingSoundtracks.value = content.popularAlbumsAndSingles
+                    } catch (e: Exception) {
+                        android.util.Log.e("Recordify/Home", "Error loading featured content via Spotify plugin", e)
+                    } finally {
+                        _isLivePluginSyncing.value = false
                     }
                 }
 

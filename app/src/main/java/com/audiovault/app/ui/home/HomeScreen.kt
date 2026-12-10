@@ -90,6 +90,7 @@ fun HomeScreen(
     val currentVibe by recordingsViewModel.currentVibe.collectAsState()
     val userProfile by recordingsViewModel.userProfile.collectAsState()
     val smartQueue by recordingsViewModel.smartQueue.collectAsState()
+    val isLivePluginSyncing by recordingsViewModel.isLivePluginSyncing.collectAsState()
 
     var selectedFilter by remember { mutableStateOf("All") }
     val homePodcasts by recordingsViewModel.homePodcasts.collectAsState()
@@ -518,7 +519,7 @@ fun HomeScreen(
                 }
 
                 // Loading Indicator
-                if (isHomeLoading && homeFeed.madeForYou.isEmpty() && homeContent.popularAlbumsAndSingles.isEmpty() && homeFeed.heavyRotationSongs.isEmpty()) {
+                if (isHomeLoading && homeFeed.madeForYou.isEmpty() && homeContent.popularAlbumsAndSingles.isEmpty() && homeContent.latestReleases.isEmpty() && homeFeed.heavyRotationSongs.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -530,6 +531,111 @@ fun HomeScreen(
                             modifier = Modifier.size(36.dp)
                         )
                     }
+                }
+
+                // LIVE SPOTIFY PLUGIN SECTION 1 (TOP): Trending & New Spotify Songs fetched on every open
+                val spotifyTopNewSongs = remember(homeContent.latestReleases, homeFeed.newReleases) {
+                    (homeContent.latestReleases + homeFeed.newReleases)
+                        .distinctBy { it.title.trim().lowercase() }
+                }
+                if (spotifyTopNewSongs.isNotEmpty() || isLivePluginSyncing) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Top & New on Spotify",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        fontSize = 20.sp
+                                    )
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = SpotifyGreenBright.copy(alpha = 0.18f),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, SpotifyGreenBright.copy(alpha = 0.5f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (isLivePluginSyncing) {
+                                            CircularProgressIndicator(
+                                                color = SpotifyGreenBright,
+                                                strokeWidth = 1.5.dp,
+                                                modifier = Modifier.size(10.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                        }
+                                        Text(
+                                            text = if (isLivePluginSyncing) "SYNCING" else "LIVE",
+                                            color = SpotifyGreenBright,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Fresh trending hits fetched live from Spotify",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = Color(0xFFB3B3B3),
+                                    fontSize = 12.sp
+                                )
+                            )
+                        }
+                    }
+
+                    if (spotifyTopNewSongs.isNotEmpty()) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            items(spotifyTopNewSongs, key = { "top_sp_${it.id}" }) { song ->
+                                val isPlaying = playerState.isPlaying && (
+                                    playerState.currentRecording?.filePath == song.streamUrl ||
+                                    playerState.currentRecording?.title.equals(song.title, ignoreCase = true)
+                                )
+                                val isSaved = recordingsViewModel.isOnlineSongSavedInLibrary(song)
+                                SpotifySongCard(
+                                    song = song,
+                                    isPlaying = isPlaying,
+                                    isSaved = isSaved,
+                                    onClick = { recordingsViewModel.playOnlineSong(song) }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(28.dp))
+                    }
+                }
+
+                // LIVE SPOTIFY PLUGIN SECTION 2 (TOP): Live Spotify Charts & Playlists
+                val liveSpotifyPlaylists = homeContent.recommendedToday
+                if (liveSpotifyPlaylists.isNotEmpty()) {
+                    HomeSectionHeader(
+                        title = "Live Spotify Charts & Playlists",
+                        subtitle = "Today's Top Hits, New Music Friday & Global Top 50"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(liveSpotifyPlaylists, key = { "top_pl_${it.id}" }) { album ->
+                            SpotifyAlbumCard(
+                                album = album,
+                                onClick = { recordingsViewModel.openAlbumDetails(album) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(28.dp))
                 }
 
                 // DYNAMIC SPOTIFY SECTION 1: Your Heavy Rotation (Top Most Played Tracks)
@@ -911,56 +1017,6 @@ fun HomeScreen(
                     }
                     Spacer(modifier = Modifier.height(28.dp))
                 }
-
-                // DYNAMIC SECTION: New Releases
-                val newReleasesList = if (homeFeed.newReleases.isNotEmpty()) homeFeed.newReleases else homeContent.latestReleases
-                if (newReleasesList.isNotEmpty()) {
-                    HomeSectionHeader(
-                        title = "New Releases",
-                        subtitle = "Fresh official singles and albums"
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(newReleasesList, key = { "new_rel_${it.id}" }) { song ->
-                            val isPlaying = playerState.isPlaying && (
-                                playerState.currentRecording?.filePath == song.streamUrl ||
-                                playerState.currentRecording?.title.equals(song.title, ignoreCase = true)
-                            )
-                            val isSaved = recordingsViewModel.isOnlineSongSavedInLibrary(song)
-                            SpotifySongCard(
-                                song = song,
-                                isPlaying = isPlaying,
-                                isSaved = isSaved,
-                                onClick = { recordingsViewModel.playOnlineSong(song) }
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(28.dp))
-                }
-
-
-
-                // SECTION: Recommended for today Albums
-                val recommendedAlbums = homeContent.recommendedToday.ifEmpty { homeContent.popularAlbumsAndSingles }
-                if (recommendedAlbums.isNotEmpty()) {
-                    HomeSectionHeader(title = "Recommended for today")
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(recommendedAlbums, key = { "rec_${it.id}" }) { album ->
-                            SpotifyAlbumCard(
-                                album = album,
-                                onClick = { recordingsViewModel.openAlbumDetails(album) }
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(28.dp))
-                }
-
-
 
                 // SECTION: Popular albums and singles
                 val popularAlbums = homeContent.popularAlbumsAndSingles

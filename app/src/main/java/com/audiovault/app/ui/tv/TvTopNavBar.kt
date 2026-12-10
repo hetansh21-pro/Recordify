@@ -72,6 +72,7 @@ fun TvTopNavBar(
     homeFocusRequester: FocusRequester? = null,
     searchFocusRequester: FocusRequester? = null,
     libraryFocusRequester: FocusRequester? = null,
+    settingsFocusRequester: FocusRequester? = null,
     nowPlayingFocusRequester: FocusRequester? = null
 ) {
     Row(
@@ -102,6 +103,7 @@ fun TvTopNavBar(
                         .onKeyEvent { keyEvent ->
                             if (keyEvent.type == KeyEventType.KeyDown) {
                                 when (keyEvent.key) {
+                                    Key.DirectionUp, Key.DirectionLeft -> true // Top & Left clamped
                                     Key.DirectionRight -> {
                                         try {
                                             homeFocusRequester?.requestFocus()
@@ -231,18 +233,49 @@ fun TvTopNavBar(
                             .onKeyEvent { keyEvent ->
                                 if (keyEvent.type == KeyEventType.KeyDown) {
                                     when (keyEvent.key) {
+                                        Key.DirectionUp -> true // Top boundary locked
                                         Key.DirectionDown -> {
                                             onTabSelected(tab)
                                             onNavigateDown(tab)
                                             true
                                         }
                                         Key.DirectionLeft -> {
-                                            if (tab == TvNavTab.HOME && !activeTrackTitle.isNullOrBlank() && nowPlayingFocusRequester != null) {
-                                                try {
-                                                    nowPlayingFocusRequester.requestFocus()
+                                            when (tab) {
+                                                TvNavTab.HOME -> {
+                                                    if (!activeTrackTitle.isNullOrBlank() && nowPlayingFocusRequester != null) {
+                                                        try {
+                                                            nowPlayingFocusRequester.requestFocus()
+                                                        } catch (_: Exception) {}
+                                                    }
                                                     true
-                                                } catch (_: Exception) { false }
-                                            } else false
+                                                }
+                                                TvNavTab.SEARCH -> {
+                                                    try { homeFocusRequester?.requestFocus() } catch (_: Exception) {}
+                                                    true
+                                                }
+                                                TvNavTab.LIBRARY -> {
+                                                    try { searchFocusRequester?.requestFocus() } catch (_: Exception) {}
+                                                    true
+                                                }
+                                                else -> false
+                                            }
+                                        }
+                                        Key.DirectionRight -> {
+                                            when (tab) {
+                                                TvNavTab.HOME -> {
+                                                    try { searchFocusRequester?.requestFocus() } catch (_: Exception) {}
+                                                    true
+                                                }
+                                                TvNavTab.SEARCH -> {
+                                                    try { libraryFocusRequester?.requestFocus() } catch (_: Exception) {}
+                                                    true
+                                                }
+                                                TvNavTab.LIBRARY -> {
+                                                    try { settingsFocusRequester?.requestFocus() } catch (_: Exception) {}
+                                                    true
+                                                }
+                                                else -> false
+                                            }
                                         }
                                         else -> false
                                     }
@@ -309,8 +342,29 @@ fun TvTopNavBar(
                 color = SpotifyGreenBright,
                 modifier = Modifier
                     .height(38.dp)
+                    .then(if (settingsFocusRequester != null) Modifier.focusRequester(settingsFocusRequester) else Modifier)
+                    .onKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown) {
+                            when (keyEvent.key) {
+                                Key.DirectionUp, Key.DirectionRight -> true // Top & Right clamped
+                                Key.DirectionLeft -> {
+                                    try { libraryFocusRequester?.requestFocus() } catch (_: Exception) {}
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    onOpenSettings()
+                                    onNavigateDown(TvNavTab.SETTINGS)
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    }
                     .tvRemoteFocusable(
-                        onClick = onOpenSettings,
+                        onClick = {
+                            onOpenSettings()
+                            onNavigateDown(TvNavTab.SETTINGS)
+                        },
                         shape = RoundedCornerShape(50),
                         focusScale = 1.08f
                     )

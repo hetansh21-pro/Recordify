@@ -2,14 +2,15 @@ package com.audiovault.app.ui.tv
 
 import android.content.Context
 import android.content.res.Configuration
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -30,9 +31,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.audiovault.app.ui.theme.SpotifyGreenBright
 
 /**
  * Utility to detect whether the current Android device is an Android TV / Google TV / Set-top box.
@@ -44,15 +45,17 @@ fun isTvDevice(context: Context): Boolean {
 }
 
 /**
- * Modifier extension that adds TV Remote D-Pad focusability, spring scale animation,
- * glowing border, elevation, and remote click support.
+ * Single-node Spotify TV D-Pad Focus Modifier.
+ * Uses ONE authoritative FocusTargetNode (never nesting clickable+focusable) so focus changes,
+ * white focus rings, spring scale animation, repeat-click protection, and directional clamping
+ * work predictably across every Android TV remote without touch-mode interference.
  */
 @Composable
 fun Modifier.tvRemoteFocusable(
     onClick: () -> Unit,
     shape: Shape = RoundedCornerShape(10.dp),
-    focusScale: Float = 1.03f,
-    focusBorderWidth: Dp = 1.5.dp,
+    focusScale: Float = 1.04f,
+    focusBorderWidth: Dp = 2.dp,
     focusBorderColor: Color = Color.White,
     unfocusedBorderColor: Color = Color.Transparent,
     focusedBackgroundColor: Color = Color.Transparent,
@@ -96,32 +99,44 @@ fun Modifier.tvRemoteFocusable(
     return this
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         .onFocusChanged { state ->
-            isFocused = state.isFocused
-            onFocusChanged?.invoke(state.isFocused)
+            val active = state.isFocused || state.hasFocus
+            if (isFocused != active) {
+                isFocused = active
+                onFocusChanged?.invoke(active)
+            }
         }
         .scale(scale)
         .then(if (currentElevation > 0f) Modifier.shadow(currentElevation.dp, shape = shape) else Modifier)
-        .then(if (focusedBackgroundColor != Color.Transparent || unfocusedBackgroundColor != Color.Transparent) Modifier.background(backgroundColor, shape = shape) else Modifier)
+        .then(
+            if (focusedBackgroundColor != Color.Transparent || unfocusedBackgroundColor != Color.Transparent) {
+                Modifier.background(backgroundColor, shape = shape)
+            } else {
+                Modifier
+            }
+        )
         .border(width = if (isFocused) focusBorderWidth else 1.dp, color = borderColor, shape = shape)
-        .focusable(interactionSource = interactionSource)
         .onKeyEvent { keyEvent ->
             if (keyEvent.type == KeyEventType.KeyDown) {
+                val repeatCount = (keyEvent.nativeKeyEvent as? AndroidKeyEvent)?.repeatCount ?: 0
                 when (keyEvent.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        onClick()
+                        if (repeatCount == 0) {
+                            onClick()
+                        }
                         true
                     }
-                    Key.DirectionLeft -> if (isLeftBoundary) true else false
-                    Key.DirectionRight -> if (isRightBoundary) true else false
-                    Key.DirectionUp -> if (isTopBoundary) true else false
-                    Key.DirectionDown -> if (isBottomBoundary) true else false
+                    Key.DirectionLeft -> isLeftBoundary
+                    Key.DirectionRight -> isRightBoundary
+                    Key.DirectionUp -> isTopBoundary
+                    Key.DirectionDown -> isBottomBoundary
                     else -> false
                 }
             } else false
         }
-        .clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = onClick
-        )
+        .focusable(interactionSource = interactionSource)
+        .pointerInput(onClick) {
+            detectTapGestures {
+                onClick()
+            }
+        }
 }

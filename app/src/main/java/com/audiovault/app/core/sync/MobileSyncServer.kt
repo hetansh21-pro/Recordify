@@ -51,7 +51,8 @@ class MobileSyncServer(
     private val playlistRepository: PlaylistRepository,
     private val importedAlbumRepository: ImportedAlbumRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val listeningHistoryDao: ListeningHistoryDao
+    private val listeningHistoryDao: ListeningHistoryDao,
+    private val recommendationService: com.audiovault.app.core.recommendation.RecommendationService? = null
 ) {
     companion object {
         private const val TAG = "Recordify/MobileSync"
@@ -411,6 +412,9 @@ class MobileSyncServer(
             }
         }
 
+        val liveSpotifyHome = com.audiovault.app.core.plugin.PluginRegistry.getInstantSpotifyHomeCache(context)
+        val currentHomeFeed = recommendationService?.homeFeed?.value
+
         return MobileSyncPayload(
             deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Mobile Recordify" },
             pairCode = currentCode,
@@ -429,7 +433,9 @@ class MobileSyncServer(
             manualArtists = manualArtists,
             importedAlbums = importedAlbums,
             recentSearches = exportedRecent,
-            listeningHistory = history
+            listeningHistory = history,
+            homeFeed = currentHomeFeed,
+            spotifyHomeContent = liveSpotifyHome
         )
     }
 

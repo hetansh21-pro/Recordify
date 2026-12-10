@@ -1,7 +1,13 @@
 package com.audiovault.app.core.sync
 
+import com.audiovault.app.core.online.ArtistItemModel
 import com.audiovault.app.core.online.OnlineAlbumModel
 import com.audiovault.app.core.online.OnlineSongModel
+import com.audiovault.app.core.online.RadioMixModel
+import com.audiovault.app.core.online.SpotifyHomeContent
+import com.audiovault.app.core.recommendation.HomeRecommendationFeed
+import com.audiovault.app.core.recommendation.UserVibe
+import com.audiovault.app.core.recommendation.VibeCategory
 import com.audiovault.app.data.local.entity.ListeningHistoryEntity
 import com.audiovault.app.data.local.entity.RecordingEntity
 import com.audiovault.app.data.repository.RecentlyPlayedSearchItem
@@ -65,8 +71,58 @@ data class MobileSyncPayload(
     val manualArtists: Set<String>,
     val importedAlbums: List<OnlineAlbumModel>,
     val recentSearches: List<RecentlyPlayedSearchItem>,
-    val listeningHistory: List<ListeningHistoryEntity>
+    val listeningHistory: List<ListeningHistoryEntity>,
+    val homeFeed: HomeRecommendationFeed? = null,
+    val spotifyHomeContent: SpotifyHomeContent? = null
 ) {
+    private fun serializeSong(s: OnlineSongModel): JSONObject = JSONObject().apply {
+        put("id", s.id)
+        put("title", s.title)
+        put("artist", s.artist)
+        put("album", s.album ?: "")
+        put("durationMs", s.durationMs)
+        put("streamUrl", s.streamUrl)
+        put("highResArtUrl", s.highResArtUrl ?: "")
+        put("bitrate", s.bitrate)
+        put("source", s.source)
+        put("youtubeVideoId", s.youtubeVideoId ?: "")
+        put("lyrics", s.lyrics ?: "")
+        put("year", s.year ?: "")
+        put("language", s.language ?: "")
+    }
+
+    private fun serializeSongList(list: List<OnlineSongModel>): JSONArray = JSONArray().apply {
+        list.forEach { put(serializeSong(it)) }
+    }
+
+    private fun serializeAlbum(a: OnlineAlbumModel): JSONObject = JSONObject().apply {
+        put("id", a.id)
+        put("title", a.title)
+        put("artist", a.artist ?: "")
+        put("coverArtUrl", a.coverArtUrl ?: "")
+        put("year", a.year ?: "")
+        put("type", a.type)
+        put("source", a.source)
+        put("primaryArtists", a.primaryArtists ?: "")
+        put("songCount", a.songCount)
+        put("songs", serializeSongList(a.songs))
+    }
+
+    private fun serializeAlbumList(list: List<OnlineAlbumModel>): JSONArray = JSONArray().apply {
+        list.forEach { put(serializeAlbum(it)) }
+    }
+
+    private fun serializeArtistList(list: List<ArtistItemModel>): JSONArray = JSONArray().apply {
+        list.forEach { ar ->
+            put(JSONObject().apply {
+                put("id", ar.id)
+                put("name", ar.name)
+                put("imageUrl", ar.imageUrl)
+                put("role", ar.role)
+            })
+        }
+    }
+
     fun toJson(): JSONObject {
         return JSONObject().apply {
             put("deviceName", deviceName)
@@ -188,6 +244,61 @@ data class MobileSyncPayload(
                     })
                 }
             })
+
+            homeFeed?.let { feed ->
+                put("homeFeed", JSONObject().apply {
+                    put("vibeCategory", feed.userVibe.category.name)
+                    put("vibeName", feed.userVibe.vibeName)
+                    put("greeting", feed.userVibe.greeting)
+                    put("vibeSubtitle", feed.userVibe.subtitle)
+                    put("quickTiles", serializeSongList(feed.quickTiles))
+                    put("heavyRotationSongs", serializeSongList(feed.heavyRotationSongs))
+                    put("dailyMix1Title", feed.dailyMix1Title ?: "")
+                    put("dailyMix1Subtitle", feed.dailyMix1Subtitle ?: "")
+                    put("dailyMix1Songs", serializeSongList(feed.dailyMix1Songs))
+                    put("dailyMix2Title", feed.dailyMix2Title ?: "")
+                    put("dailyMix2Subtitle", feed.dailyMix2Subtitle ?: "")
+                    put("dailyMix2Songs", serializeSongList(feed.dailyMix2Songs))
+                    put("topArtists", serializeArtistList(feed.topArtists))
+                    put("topAlbums", serializeAlbumList(feed.topAlbums))
+                    put("madeForYou", serializeSongList(feed.madeForYou))
+                    put("becauseYouListenedToTitle", feed.becauseYouListenedToTitle ?: "")
+                    put("becauseYouListenedTo", serializeSongList(feed.becauseYouListenedTo))
+                    put("vibeRecommendations", serializeSongList(feed.vibeRecommendations))
+                    put("freshForYou", serializeSongList(feed.freshForYou))
+                    put("trendingNow", serializeSongList(feed.trendingNow))
+                    put("trendingInCountryTitle", feed.trendingInCountryTitle ?: "")
+                    put("trendingInCountrySongs", serializeSongList(feed.trendingInCountrySongs))
+                    put("languageMixTitle", feed.languageMixTitle ?: "")
+                    put("languageMixSubtitle", feed.languageMixSubtitle ?: "")
+                    put("languageMixSongs", serializeSongList(feed.languageMixSongs))
+                    put("chillMixSongs", serializeSongList(feed.chillMixSongs))
+                    put("romanticMixSongs", serializeSongList(feed.romanticMixSongs))
+                    put("newReleases", serializeSongList(feed.newReleases))
+                })
+            }
+
+            spotifyHomeContent?.let { hc ->
+                put("spotifyHomeContent", JSONObject().apply {
+                    put("recommendedToday", serializeAlbumList(hc.recommendedToday))
+                    put("popularAlbumsAndSingles", serializeAlbumList(hc.popularAlbumsAndSingles))
+                    put("favouriteArtists", serializeArtistList(hc.favouriteArtists))
+                    put("latestReleases", serializeSongList(hc.latestReleases))
+                    put("trendingSoundtracks", serializeAlbumList(hc.trendingSoundtracks))
+                    put("popularRadios", JSONArray().apply {
+                        hc.popularRadios.forEach { rad ->
+                            put(JSONObject().apply {
+                                put("id", rad.id)
+                                put("title", rad.title)
+                                put("subtitle", rad.subtitle)
+                                put("artists", rad.artists)
+                                put("bgHexColor", rad.bgHexColor)
+                                put("artistImages", JSONArray(rad.artistImages))
+                            })
+                        }
+                    })
+                })
+            }
         }
     }
 
@@ -200,6 +311,80 @@ data class MobileSyncPayload(
                 if (s.isNotBlank()) out.add(s)
             }
             return out
+        }
+
+        private fun parseSongs(arr: JSONArray?): List<OnlineSongModel> {
+            if (arr == null) return emptyList()
+            val list = mutableListOf<OnlineSongModel>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val title = o.optString("title", "")
+                if (title.isBlank()) continue
+                list.add(
+                    OnlineSongModel(
+                        id = o.optString("id", "sync_$i"),
+                        title = title,
+                        artist = o.optString("artist", "Various Artists"),
+                        album = o.optString("album", "").takeIf { it.isNotBlank() },
+                        durationMs = o.optLong("durationMs", 0L),
+                        streamUrl = o.optString("streamUrl", ""),
+                        highResArtUrl = o.optString("highResArtUrl", "").takeIf { it.isNotBlank() },
+                        bitrate = o.optString("bitrate", "320kbps"),
+                        source = o.optString("source", "spotify"),
+                        youtubeVideoId = o.optString("youtubeVideoId", "").takeIf { it.isNotBlank() },
+                        lyrics = o.optString("lyrics", "").takeIf { it.isNotBlank() },
+                        year = o.optString("year", "").takeIf { it.isNotBlank() },
+                        language = o.optString("language", "").takeIf { it.isNotBlank() }
+                    )
+                )
+            }
+            return list
+        }
+
+        private fun parseAlbums(arr: JSONArray?): List<OnlineAlbumModel> {
+            if (arr == null) return emptyList()
+            val list = mutableListOf<OnlineAlbumModel>()
+            for (i in 0 until arr.length()) {
+                val aObj = arr.optJSONObject(i) ?: continue
+                val aid = aObj.optString("id", "")
+                val title = aObj.optString("title", "")
+                if (aid.isBlank() || title.isBlank()) continue
+                val songs = parseSongs(aObj.optJSONArray("songs"))
+                list.add(
+                    OnlineAlbumModel(
+                        id = aid,
+                        title = title,
+                        artist = aObj.optString("artist", "").takeIf { it.isNotBlank() },
+                        coverArtUrl = aObj.optString("coverArtUrl", "").takeIf { it.isNotBlank() },
+                        songCount = if (songs.isNotEmpty()) songs.size else aObj.optInt("songCount", 0),
+                        songs = songs,
+                        year = aObj.optString("year", "").takeIf { it.isNotBlank() },
+                        type = aObj.optString("type", "Album"),
+                        source = aObj.optString("source", "spotify"),
+                        primaryArtists = aObj.optString("primaryArtists", "").takeIf { it.isNotBlank() }
+                    )
+                )
+            }
+            return list
+        }
+
+        private fun parseArtists(arr: JSONArray?): List<ArtistItemModel> {
+            if (arr == null) return emptyList()
+            val list = mutableListOf<ArtistItemModel>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = o.optString("name", "")
+                if (name.isBlank()) continue
+                list.add(
+                    ArtistItemModel(
+                        id = o.optString("id", "ar_$i"),
+                        name = name,
+                        imageUrl = o.optString("imageUrl", ""),
+                        role = o.optString("role", "Artist")
+                    )
+                )
+            }
+            return list
         }
 
         fun fromJson(root: JSONObject): MobileSyncPayload {
@@ -357,6 +542,90 @@ data class MobileSyncPayload(
                 )
             }
 
+            val feedObj = root.optJSONObject("homeFeed")
+            val parsedHomeFeed = if (feedObj != null) {
+                val catName = feedObj.optString("vibeCategory", VibeCategory.CHILL.name)
+                val cat = runCatching { VibeCategory.valueOf(catName) }.getOrDefault(VibeCategory.CHILL)
+                val userVibe = UserVibe(
+                    category = cat,
+                    confidence = feedObj.optDouble("vibeConfidence", 0.85).toFloat(),
+                    greeting = feedObj.optString("greeting", "Good evening"),
+                    subtitle = feedObj.optString("vibeSubtitle", "")
+                )
+                HomeRecommendationFeed(
+                    userVibe = userVibe,
+                    quickTiles = parseSongs(feedObj.optJSONArray("quickTiles")),
+                    heavyRotationSongs = parseSongs(feedObj.optJSONArray("heavyRotationSongs")),
+                    dailyMix1Title = feedObj.optString("dailyMix1Title", "").takeIf { it.isNotBlank() },
+                    dailyMix1Subtitle = feedObj.optString("dailyMix1Subtitle", "").takeIf { it.isNotBlank() },
+                    dailyMix1Songs = parseSongs(feedObj.optJSONArray("dailyMix1Songs")),
+                    dailyMix2Title = feedObj.optString("dailyMix2Title", "").takeIf { it.isNotBlank() },
+                    dailyMix2Subtitle = feedObj.optString("dailyMix2Subtitle", "").takeIf { it.isNotBlank() },
+                    dailyMix2Songs = parseSongs(feedObj.optJSONArray("dailyMix2Songs")),
+                    topArtists = parseArtists(feedObj.optJSONArray("topArtists")),
+                    topAlbums = parseAlbums(feedObj.optJSONArray("topAlbums")),
+                    madeForYou = parseSongs(feedObj.optJSONArray("madeForYou")),
+                    becauseYouListenedToTitle = feedObj.optString("becauseYouListenedToTitle", "").takeIf { it.isNotBlank() },
+                    becauseYouListenedTo = parseSongs(feedObj.optJSONArray("becauseYouListenedTo")),
+                    vibeRecommendations = parseSongs(feedObj.optJSONArray("vibeRecommendations")),
+                    freshForYou = parseSongs(feedObj.optJSONArray("freshForYou")),
+                    trendingNow = parseSongs(feedObj.optJSONArray("trendingNow")),
+                    userCountryName = root.optString("countryName", "India"),
+                    userCountryCode = root.optString("countryCode", "IN"),
+                    primaryLanguage = root.optString("primaryLanguage", "Hindi"),
+                    trendingInCountryTitle = feedObj.optString("trendingInCountryTitle", "").takeIf { it.isNotBlank() },
+                    trendingInCountrySongs = parseSongs(feedObj.optJSONArray("trendingInCountrySongs")),
+                    languageMixTitle = feedObj.optString("languageMixTitle", "").takeIf { it.isNotBlank() },
+                    languageMixSubtitle = feedObj.optString("languageMixSubtitle", "").takeIf { it.isNotBlank() },
+                    languageMixSongs = parseSongs(feedObj.optJSONArray("languageMixSongs")),
+                    chillMixSongs = parseSongs(feedObj.optJSONArray("chillMixSongs")),
+                    romanticMixSongs = parseSongs(feedObj.optJSONArray("romanticMixSongs")),
+                    newReleases = parseSongs(feedObj.optJSONArray("newReleases"))
+                )
+            } else null
+
+            val hcObj = root.optJSONObject("spotifyHomeContent")
+            val parsedSpotifyHome = if (hcObj != null) {
+                val radArr = hcObj.optJSONArray("popularRadios") ?: JSONArray()
+                val radios = mutableListOf<RadioMixModel>()
+                for (i in 0 until radArr.length()) {
+                    val r = radArr.optJSONObject(i) ?: continue
+                    val rid = r.optString("id", "")
+                    val rtitle = r.optString("title", "")
+                    if (rid.isBlank() || rtitle.isBlank()) continue
+                    val imgArr = r.optJSONArray("artistImages")
+                    val imgs = mutableListOf<String>()
+                    if (imgArr != null) {
+                        for (j in 0 until imgArr.length()) {
+                            val u = imgArr.optString(j, "")
+                            if (u.isNotBlank()) imgs.add(u)
+                        }
+                    }
+                    radios.add(
+                        RadioMixModel(
+                            id = rid,
+                            title = rtitle,
+                            subtitle = r.optString("subtitle", ""),
+                            artists = r.optString("artists", ""),
+                            bgHexColor = r.optLong("bgHexColor", 0xFF1DB954L),
+                            artistImages = imgs
+                        )
+                    )
+                }
+                val popAlbums = parseAlbums(hcObj.optJSONArray("popularAlbumsAndSingles"))
+                val latest = parseSongs(hcObj.optJSONArray("latestReleases"))
+                SpotifyHomeContent(
+                    recommendedToday = parseAlbums(hcObj.optJSONArray("recommendedToday")),
+                    popularAlbumsAndSingles = popAlbums,
+                    popularRadios = radios,
+                    favouriteArtists = parseArtists(hcObj.optJSONArray("favouriteArtists")),
+                    moreOfWhatYouLike = popAlbums.reversed(),
+                    latestReleases = latest,
+                    trendingSoundtracks = parseAlbums(hcObj.optJSONArray("trendingSoundtracks")),
+                    featuredPlaylists = latest.take(8)
+                )
+            } else null
+
             return MobileSyncPayload(
                 deviceName = root.optString("deviceName", "Mobile Recordify"),
                 pairCode = root.optString("pairCode", ""),
@@ -375,7 +644,9 @@ data class MobileSyncPayload(
                 manualArtists = root.optJSONArray("manualArtists").toStringSet(),
                 importedAlbums = importedAlbums,
                 recentSearches = recentSearches,
-                listeningHistory = listeningHistory
+                listeningHistory = listeningHistory,
+                homeFeed = parsedHomeFeed,
+                spotifyHomeContent = parsedSpotifyHome
             )
         }
     }

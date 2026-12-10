@@ -73,6 +73,9 @@ class TvSyncClient(
     private val _syncState = MutableStateFlow<TvSyncUiState>(TvSyncUiState.Idle)
     val syncState: StateFlow<TvSyncUiState> = _syncState.asStateFlow()
 
+    private val _syncedSpotifyHomeContent = MutableStateFlow<com.audiovault.app.core.online.SpotifyHomeContent?>(null)
+    val syncedSpotifyHomeContent: StateFlow<com.audiovault.app.core.online.SpotifyHomeContent?> = _syncedSpotifyHomeContent.asStateFlow()
+
     val pairConfigFlow = userPreferencesRepository.tvPairConfigFlow
 
     private val tvDisplayName: String
@@ -256,7 +259,7 @@ class TvSyncClient(
         }
         userPreferencesRepository.mergeSyncedRecentSearches(remappedRecent)
 
-        // 6. Deduplicate & insert listening history, then refresh recommendations
+        // 6. Deduplicate & insert listening history, and apply exact Mobile Home feed & Spotify content if available
         if (payload.listeningHistory.isNotEmpty()) {
             val existing = listeningHistoryDao.getRecentHistorySync(500)
             val existingKeys = existing.map { "${it.timestamp}|${it.title}|${it.eventType}" }.toSet()
@@ -267,7 +270,15 @@ class TvSyncClient(
                 listeningHistoryDao.insertAll(freshHistory)
             }
         }
-        recommendationService.reloadProfileAfterImport()
+        payload.spotifyHomeContent?.let { hc ->
+            _syncedSpotifyHomeContent.value = hc
+        }
+        if (payload.homeFeed != null) {
+            recommendationService.refreshProfile()
+            recommendationService.applySyncedHomeFeed(payload.homeFeed)
+        } else {
+            recommendationService.reloadProfileAfterImport()
+        }
 
         val now = System.currentTimeMillis()
         userPreferencesRepository.saveTvPairConfig(

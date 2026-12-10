@@ -94,7 +94,8 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
             playlistRepository = playlistRepository,
             importedAlbumRepository = importedAlbumRepository,
             userPreferencesRepository = userPreferencesRepository,
-            listeningHistoryDao = appDatabase.listeningHistoryDao()
+            listeningHistoryDao = appDatabase.listeningHistoryDao(),
+            recommendationService = recommendationService
         )
     }
 

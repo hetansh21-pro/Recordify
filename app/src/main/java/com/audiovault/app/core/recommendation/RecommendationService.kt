@@ -150,6 +150,15 @@ class RecommendationService(
         loadHomeFeed(forceRefresh = true)
     }
 
+    /**
+     * Applies a complete HomeRecommendationFeed synced directly from Mobile Recordify
+     * so TV Home immediately mirrors Mobile's exact shelves and mixes.
+     */
+    fun applySyncedHomeFeed(syncedFeed: HomeRecommendationFeed) {
+        _currentVibe.value = syncedFeed.userVibe
+        _homeFeed.value = syncedFeed
+    }
+
     suspend fun clearHistoryAndResetRecommendations() = withContext(Dispatchers.IO) {
         listeningHistoryDao.clearAllHistory()
         feedCache.evictAll()

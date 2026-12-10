@@ -21,9 +21,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,7 +84,9 @@ fun UserPlaylist.toOnlineAlbumModel(allRecordings: List<RecordingEntity>): Onlin
 fun TvPlaylistsView(
     viewModel: RecordingsViewModel,
     onOpenAlbum: (OnlineAlbumModel) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    firstFocusRequester: FocusRequester = remember { FocusRequester() },
+    onNavigateUpToHeader: () -> Unit = {}
 ) {
     val curatedPlaylists = CuratedAlbumCatalog.curatedAlbums
     val userPlaylists by viewModel.playlists.collectAsState()
@@ -121,7 +131,15 @@ fun TvPlaylistsView(
                                 album = playlist,
                                 isLeftBoundary = idx == 0,
                                 isRightBoundary = idx == personalAndImported.lastIndex,
-                                onClick = { onOpenAlbum(playlist) }
+                                onClick = { onOpenAlbum(playlist) },
+                                modifier = Modifier
+                                    .then(if (idx == 0) Modifier.focusRequester(firstFocusRequester) else Modifier)
+                                    .onKeyEvent { keyEvent ->
+                                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                            onNavigateUpToHeader()
+                                            true
+                                        } else false
+                                    }
                             )
                         }
                     }
@@ -143,12 +161,21 @@ fun TvPlaylistsView(
                 )
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    val hasPersonalTopRow = resolvedUserAlbums.isNotEmpty() || importedAlbums.isNotEmpty()
                     itemsIndexed(curatedPlaylists) { idx, playlist ->
                         TvAlbumCard(
                             album = playlist,
                             isLeftBoundary = idx == 0,
                             isRightBoundary = idx == curatedPlaylists.lastIndex,
-                            onClick = { onOpenAlbum(playlist) }
+                            onClick = { onOpenAlbum(playlist) },
+                            modifier = Modifier
+                                .then(if (!hasPersonalTopRow && idx == 0) Modifier.focusRequester(firstFocusRequester) else Modifier)
+                                .onKeyEvent { keyEvent ->
+                                    if (!hasPersonalTopRow && keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                        onNavigateUpToHeader()
+                                        true
+                                    } else false
+                                }
                         )
                     }
                 }
@@ -180,7 +207,8 @@ fun TvPlaylistsView(
                         shape = RoundedCornerShape(12.dp),
                         focusScale = 1.02f,
                         isLeftBoundary = true,
-                        isRightBoundary = true
+                        isRightBoundary = true,
+                        isBottomBoundary = idx == curatedPlaylists.lastIndex
                     )
             ) {
                 Row(

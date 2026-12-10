@@ -21,20 +21,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +57,9 @@ import com.audiovault.app.ui.theme.SpotifyGreenBright
 fun TvFavoritesView(
     viewModel: RecordingsViewModel,
     onPlaySong: (OnlineSongModel) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    firstFocusRequester: FocusRequester = remember { FocusRequester() },
+    onNavigateUpToHeader: () -> Unit = {}
 ) {
     val recordings by viewModel.recordings.collectAsState(initial = emptyList())
     val likedSongIds by viewModel.likedSongIds.collectAsState()
@@ -102,36 +109,20 @@ fun TvFavoritesView(
 
                 if (likedSongs.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
-                            onClick = {
-                                val first = likedSongs.first()
-                                onPlaySong(
-                                    OnlineSongModel(
-                                        id = first.id.toString(),
-                                        title = first.title,
-                                        artist = first.artist ?: "Unknown",
-                                        streamUrl = first.filePath,
-                                        highResArtUrl = first.albumArtPath
-                                    )
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreenBright),
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Play All", color = Color.Black, fontWeight = FontWeight.Bold)
-                        }
-
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = Color(0xFF222222),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
-                            modifier = Modifier.tvRemoteFocusable(
-                                onClick = {
-                                    val shuffled = likedSongs.shuffled()
-                                    if (shuffled.isNotEmpty()) {
-                                        val first = shuffled.first()
+                            color = SpotifyGreenBright,
+                            modifier = Modifier
+                                .focusRequester(firstFocusRequester)
+                                .onKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                        onNavigateUpToHeader()
+                                        true
+                                    } else false
+                                }
+                                .tvRemoteFocusable(
+                                    onClick = {
+                                        val first = likedSongs.first()
                                         onPlaySong(
                                             OnlineSongModel(
                                                 id = first.id.toString(),
@@ -141,10 +132,51 @@ fun TvFavoritesView(
                                                 highResArtUrl = first.albumArtPath
                                             )
                                         )
-                                    }
-                                },
-                                shape = RoundedCornerShape(20.dp)
-                            )
+                                    },
+                                    shape = RoundedCornerShape(20.dp),
+                                    isLeftBoundary = true
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Play All", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFF222222),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
+                            modifier = Modifier
+                                .onKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                        onNavigateUpToHeader()
+                                        true
+                                    } else false
+                                }
+                                .tvRemoteFocusable(
+                                    onClick = {
+                                        val shuffled = likedSongs.shuffled()
+                                        if (shuffled.isNotEmpty()) {
+                                            val first = shuffled.first()
+                                            onPlaySong(
+                                                OnlineSongModel(
+                                                    id = first.id.toString(),
+                                                    title = first.title,
+                                                    artist = first.artist ?: "Unknown",
+                                                    streamUrl = first.filePath,
+                                                    highResArtUrl = first.albumArtPath
+                                                )
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(20.dp),
+                                    isRightBoundary = true
+                                )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -210,7 +242,10 @@ fun TvFavoritesView(
                         .tvRemoteFocusable(
                             onClick = { onPlaySong(songModel) },
                             shape = RoundedCornerShape(10.dp),
-                            focusScale = 1.02f
+                            focusScale = 1.02f,
+                            isLeftBoundary = true,
+                            isRightBoundary = true,
+                            isBottomBoundary = index == likedSongs.lastIndex
                         )
                 ) {
                     Row(

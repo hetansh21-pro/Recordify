@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -79,28 +81,45 @@ fun RecordifyTvScreen(
     val matchingAlbums by viewModel.matchingAlbums.collectAsState()
     val isOnlineSearching by viewModel.isOnlineSearching.collectAsState()
     val selectedAlbum by viewModel.selectedAlbum.collectAsState()
+    val tvPairConfig by viewModel.tvPairConfig.collectAsState()
     val availableUpdate by com.audiovault.app.core.update.AppUpdateService.updateAvailable.collectAsState()
 
     val currentRecording = playerState.currentRecording
-    val hasActiveTrack = currentRecording != null
 
     val homeNavFocusRequester = remember { FocusRequester() }
     val searchNavFocusRequester = remember { FocusRequester() }
     val libraryNavFocusRequester = remember { FocusRequester() }
     val nowPlayingNavFocusRequester = remember { FocusRequester() }
+    val settingsNavFocusRequester = remember { FocusRequester() }
 
     val homeHeroFocusRequester = remember { FocusRequester() }
     val searchCapsuleFocusRequester = remember { FocusRequester() }
     val libraryPillFocusRequester = remember { FocusRequester() }
+    val settingsFirstFocusRequester = remember { FocusRequester() }
+    val playlistsFirstFocusRequester = remember { FocusRequester() }
+    val recentFirstFocusRequester = remember { FocusRequester() }
+    val favoritesFirstFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        viewModel.loadHomeContent(forceRefresh = false)
-        kotlinx.coroutines.delay(2500)
+        viewModel.loadHomeContent(forceRefresh = true)
+        kotlinx.coroutines.delay(250)
+        try {
+            homeHeroFocusRequester.requestFocus()
+        } catch (_: Exception) {
+            try { homeNavFocusRequester.requestFocus() } catch (_: Exception) {}
+        }
+        kotlinx.coroutines.delay(2250)
         com.audiovault.app.core.update.AppUpdateService.checkForUpdates(
             context = context,
             isTv = true,
             manualCheck = false
         )
+    }
+
+    LaunchedEffect(tvPairConfig.isPaired, selectedTab) {
+        if (tvPairConfig.isPaired && (System.currentTimeMillis() - tvPairConfig.lastSyncTimestampMs) > 15_000L) {
+            viewModel.syncTvWithPairedMobile()
+        }
     }
 
     // -------------------------------------------------------------
@@ -136,11 +155,6 @@ fun RecordifyTvScreen(
         librarySubView = null
     }
 
-    // Level 3 (Library Subview): In Library Subview -> Return to Library main cards
-    BackHandler(enabled = !isQueueOpen && !isNowPlayingFullScreen && selectedAlbum == null && librarySubView != null) {
-        librarySubView = null
-    }
-
     // Level 2 (Search): Search query active -> Clear search query
     BackHandler(enabled = !isQueueOpen && !isNowPlayingFullScreen && selectedAlbum == null && librarySubView == null && selectedTab == TvNavTab.SEARCH && searchQuery.isNotBlank()) {
         searchQuery = ""
@@ -161,6 +175,20 @@ fun RecordifyTvScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF0C0C0C))
+            .pointerInput(Unit) {
+                // Enforce strict TV Remote touch-isolation so accidental screen touches
+                // never exit Android TV focus mode or trigger hidden phone gestures.
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { change ->
+                            if (change.type == PointerType.Touch) {
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+            }
     ) {
         Column(
             modifier = Modifier
@@ -194,6 +222,18 @@ fun RecordifyTvScreen(
                         TvNavTab.LIBRARY -> {
                             try { libraryPillFocusRequester.requestFocus() } catch (_: Exception) {}
                         }
+                        TvNavTab.PLAYLISTS -> {
+                            try { playlistsFirstFocusRequester.requestFocus() } catch (_: Exception) {}
+                        }
+                        TvNavTab.RECENTLY_PLAYED -> {
+                            try { recentFirstFocusRequester.requestFocus() } catch (_: Exception) {}
+                        }
+                        TvNavTab.FAVORITES -> {
+                            try { favoritesFirstFocusRequester.requestFocus() } catch (_: Exception) {}
+                        }
+                        TvNavTab.SETTINGS -> {
+                            try { settingsFirstFocusRequester.requestFocus() } catch (_: Exception) {}
+                        }
                         else -> {}
                     }
                 },
@@ -201,6 +241,7 @@ fun RecordifyTvScreen(
                 searchFocusRequester = searchNavFocusRequester,
                 libraryFocusRequester = libraryNavFocusRequester,
                 nowPlayingFocusRequester = nowPlayingNavFocusRequester,
+                settingsFocusRequester = settingsNavFocusRequester,
                 activeTrackTitle = currentRecording?.title,
                 activeTrackArtist = currentRecording?.artist,
                 activeTrackArtUrl = currentRecording?.albumArtPath,
@@ -312,6 +353,10 @@ fun RecordifyTvScreen(
                                 onOpenAlbum = { album ->
                                     albumOriginTab = TvNavTab.PLAYLISTS
                                     viewModel.openAlbumDetails(album)
+                                },
+                                firstFocusRequester = playlistsFirstFocusRequester,
+                                onNavigateUpToHeader = {
+                                    try { libraryNavFocusRequester.requestFocus() } catch (_: Exception) {}
                                 }
                             )
                         }
@@ -320,6 +365,10 @@ fun RecordifyTvScreen(
                                 viewModel = viewModel,
                                 onPlaySong = { song ->
                                     viewModel.playOnlineSong(song)
+                                },
+                                firstFocusRequester = recentFirstFocusRequester,
+                                onNavigateUpToHeader = {
+                                    try { libraryNavFocusRequester.requestFocus() } catch (_: Exception) {}
                                 }
                             )
                         }
@@ -328,6 +377,10 @@ fun RecordifyTvScreen(
                                 viewModel = viewModel,
                                 onPlaySong = { song ->
                                     viewModel.playOnlineSong(song)
+                                },
+                                firstFocusRequester = favoritesFirstFocusRequester,
+                                onNavigateUpToHeader = {
+                                    try { libraryNavFocusRequester.requestFocus() } catch (_: Exception) {}
                                 }
                             )
                         }
@@ -340,7 +393,11 @@ fun RecordifyTvScreen(
                             TvSettingsView(
                                 viewModel = viewModel,
                                 userSettings = userSettings,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize(),
+                                firstFocusRequester = settingsFirstFocusRequester,
+                                onNavigateUpToHeader = {
+                                    try { settingsNavFocusRequester.requestFocus() } catch (_: Exception) {}
+                                }
                             )
                         }
                     }

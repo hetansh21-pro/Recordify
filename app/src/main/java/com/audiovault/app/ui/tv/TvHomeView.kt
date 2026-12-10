@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -99,6 +100,24 @@ fun TvHomeView(
             ?: countryProfile.heroAlbum
     }
 
+    val playHeroFocusRequester = heroFocusRequester
+    val tracklistHeroFocusRequester = remember { FocusRequester() }
+    val liveTopSongs = remember(homeContent.latestReleases, homeFeed.newReleases) {
+        (homeContent.latestReleases + homeFeed.newReleases)
+            .distinctBy { it.id }
+            .take(15)
+    }
+    val liveChartAlbums = remember(homeContent.recommendedToday, homeContent.popularAlbumsAndSingles) {
+        (homeContent.recommendedToday + homeContent.popularAlbumsAndSingles)
+            .distinctBy { it.id }
+            .take(12)
+    }
+    val dailyMixSongs = remember(homeFeed.dailyMix1Songs, homeFeed.dailyMix2Songs) {
+        (homeFeed.dailyMix1Songs + homeFeed.dailyMix2Songs)
+            .distinctBy { it.id }
+            .take(15)
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -114,20 +133,7 @@ fun TvHomeView(
                 shape = RoundedCornerShape(18.dp),
                 color = Color(0xFF141414),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF282828)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(heroFocusRequester)
-                    .onKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
-                            onNavigateUpToHeader()
-                            true
-                        } else false
-                    }
-                    .tvRemoteFocusable(
-                        onClick = { onPlayAlbum(featuredHeroAlbum) },
-                        shape = RoundedCornerShape(18.dp),
-                        focusScale = 1.02f
-                    )
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
@@ -205,7 +211,20 @@ fun TvHomeView(
                                 color = SpotifyGreenBright,
                                 modifier = Modifier
                                     .height(40.dp)
-                                    .clickable { onPlayAlbum(featuredHeroAlbum) }
+                                    .focusRequester(playHeroFocusRequester)
+                                    .focusProperties { right = tracklistHeroFocusRequester }
+                                    .onKeyEvent { keyEvent ->
+                                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                            onNavigateUpToHeader()
+                                            true
+                                        } else false
+                                    }
+                                    .tvRemoteFocusable(
+                                        onClick = { onPlayAlbum(featuredHeroAlbum) },
+                                        shape = RoundedCornerShape(50),
+                                        focusScale = 1.07f,
+                                        isLeftBoundary = true
+                                    )
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -235,7 +254,20 @@ fun TvHomeView(
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF383838)),
                                 modifier = Modifier
                                     .height(40.dp)
-                                    .clickable { onPlayAlbum(featuredHeroAlbum) }
+                                    .focusRequester(tracklistHeroFocusRequester)
+                                    .focusProperties { left = playHeroFocusRequester }
+                                    .onKeyEvent { keyEvent ->
+                                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                            onNavigateUpToHeader()
+                                            true
+                                        } else false
+                                    }
+                                    .tvRemoteFocusable(
+                                        onClick = { onPlayAlbum(featuredHeroAlbum) },
+                                        shape = RoundedCornerShape(50),
+                                        focusScale = 1.07f,
+                                        isRightBoundary = true
+                                    )
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 18.dp),
@@ -319,6 +351,106 @@ fun TvHomeView(
                             isLeftBoundary = idx == 0,
                             isRightBoundary = idx == row2.lastIndex
                         )
+                    }
+                }
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // 2B. TOP & NEW ON SPOTIFY + MIRRORED MOBILE MIXES
+        // -----------------------------------------------------------------
+        if (liveTopSongs.isNotEmpty()) {
+            item {
+                Column {
+                    TvShelfHeader(
+                        title = "🔥 Top & New on Spotify",
+                        subtitle = "Fresh trending hits synced live & mirrored with Mobile"
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        itemsIndexed(liveTopSongs) { idx, song ->
+                            TvSongCard(
+                                song = song,
+                                isLeftBoundary = idx == 0,
+                                isRightBoundary = idx == liveTopSongs.lastIndex,
+                                onClick = { onPlaySong(song, liveTopSongs) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (liveChartAlbums.isNotEmpty()) {
+            item {
+                Column {
+                    TvShelfHeader(
+                        title = "🎧 Live Spotify Charts & Playlists",
+                        subtitle = "Official charts & featured Spotify mixes updated on launch"
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        itemsIndexed(liveChartAlbums) { idx, album ->
+                            TvAlbumCard(
+                                album = album,
+                                isLeftBoundary = idx == 0,
+                                isRightBoundary = idx == liveChartAlbums.lastIndex,
+                                onClick = { onPlayAlbum(album) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val heavyRotation = homeFeed.heavyRotationSongs.take(15)
+        if (heavyRotation.isNotEmpty()) {
+            item {
+                Column {
+                    TvShelfHeader(
+                        title = "⚡ Your Heavy Rotation",
+                        subtitle = "Synced from your Mobile listening taste & vibe"
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        itemsIndexed(heavyRotation) { idx, song ->
+                            TvSongCard(
+                                song = song,
+                                isLeftBoundary = idx == 0,
+                                isRightBoundary = idx == heavyRotation.lastIndex,
+                                onClick = { onPlaySong(song, heavyRotation) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (dailyMixSongs.isNotEmpty()) {
+            item {
+                Column {
+                    TvShelfHeader(
+                        title = "✨ Daily Mixes",
+                        subtitle = "Personalized non-stop mix synced across devices"
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        itemsIndexed(dailyMixSongs) { idx, song ->
+                            TvSongCard(
+                                song = song,
+                                isLeftBoundary = idx == 0,
+                                isRightBoundary = idx == dailyMixSongs.lastIndex,
+                                onClick = { onPlaySong(song, dailyMixSongs) }
+                            )
+                        }
                     }
                 }
             }
@@ -549,6 +681,7 @@ fun TvHomeView(
                                 album = album,
                                 isLeftBoundary = idx == 0,
                                 isRightBoundary = idx == popularAlbums.lastIndex,
+                                isBottomBoundary = true,
                                 onClick = { onPlayAlbum(album) }
                             )
                         }

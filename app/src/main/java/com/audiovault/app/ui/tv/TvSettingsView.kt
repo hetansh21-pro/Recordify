@@ -31,8 +31,6 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,12 +41,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.KeyboardOptions
 import com.audiovault.app.core.recommendation.VibeCategory
 import com.audiovault.app.core.sync.TvSyncUiState
 import com.audiovault.app.data.repository.UserSettings
@@ -72,7 +75,9 @@ import java.util.Locale
 fun TvSettingsView(
     viewModel: RecordingsViewModel,
     userSettings: UserSettings,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    firstFocusRequester: FocusRequester = remember { FocusRequester() },
+    onNavigateUpToHeader: () -> Unit = {}
 ) {
     var historyClearedMessage by remember { mutableStateOf(false) }
     val syncState by viewModel.tvSyncState.collectAsState()
@@ -169,10 +174,19 @@ fun TvSettingsView(
                                     Surface(
                                         shape = RoundedCornerShape(20.dp),
                                         color = SpotifyGreenBright,
-                                        modifier = Modifier.tvRemoteFocusable(
-                                            onClick = { viewModel.syncTvWithPairedMobile() },
-                                            shape = RoundedCornerShape(20.dp)
-                                        )
+                                        modifier = Modifier
+                                            .focusRequester(firstFocusRequester)
+                                            .onKeyEvent { keyEvent ->
+                                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                                    onNavigateUpToHeader()
+                                                    true
+                                                } else false
+                                            }
+                                            .tvRemoteFocusable(
+                                                onClick = { viewModel.syncTvWithPairedMobile() },
+                                                shape = RoundedCornerShape(20.dp),
+                                                isLeftBoundary = true
+                                            )
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -197,13 +211,21 @@ fun TvSettingsView(
                                         shape = RoundedCornerShape(20.dp),
                                         color = Color(0xFF2A181D),
                                         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE91E63).copy(alpha = 0.5f)),
-                                        modifier = Modifier.tvRemoteFocusable(
-                                            onClick = {
-                                                codeInput = ""
-                                                viewModel.disconnectTvFromMobile()
-                                            },
-                                            shape = RoundedCornerShape(20.dp)
-                                        )
+                                        modifier = Modifier
+                                            .onKeyEvent { keyEvent ->
+                                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                                    onNavigateUpToHeader()
+                                                    true
+                                                } else false
+                                            }
+                                            .tvRemoteFocusable(
+                                                onClick = {
+                                                    codeInput = ""
+                                                    viewModel.disconnectTvFromMobile()
+                                                },
+                                                shape = RoundedCornerShape(20.dp),
+                                                isRightBoundary = true
+                                            )
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -222,91 +244,126 @@ fun TvSettingsView(
                                 }
                             }
                         } else {
-                            // Unpaired Code Entry View (D-Pad Keypad + Keyboard Field)
+                            // Unpaired Code Entry View (100% TV Remote D-Pad Keypad — No Text Field Trap)
+                            Column {
+                                Text(
+                                    text = "Enter 6-Digit Code from Mobile Settings",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Open Recordify on your phone -> Settings -> Connect to Recordify TV. Both devices must be on the same Wi-Fi.",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFB3B3B3))
+                                )
+                            }
+
+                            // 6-Digit Visual PIN Display Boxes
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Enter 6-Digit Code from Mobile Settings",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "Open Recordify on your phone -> Settings -> Connect to Recordify TV. Both devices must be on the same Wi-Fi.",
-                                        style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFB3B3B3))
-                                    )
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFF1F1F1F),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
-                                    modifier = Modifier.tvRemoteFocusable(
-                                        onClick = { showManualIp = !showManualIp },
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                ) {
-                                    Text(
-                                        text = if (showManualIp) "Hide IP" else "Manual IP",
-                                        color = Color(0xFFB3B3B3),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    )
+                                repeat(6) { slotIndex ->
+                                    val ch = codeInput.getOrNull(slotIndex)?.toString() ?: ""
+                                    val isNext = slotIndex == codeInput.length
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0xFF1F1F1F),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            width = if (isNext) 2.dp else 1.dp,
+                                            color = if (ch.isNotEmpty()) SpotifyGreenBright else if (isNext) Color.White else Color(0xFF333333)
+                                        ),
+                                        modifier = Modifier.size(width = 48.dp, height = 54.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = if (ch.isNotEmpty()) ch else "•",
+                                                color = if (ch.isNotEmpty()) Color.White else Color(0xFF555555),
+                                                fontSize = 22.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = codeInput,
-                                    onValueChange = { raw ->
-                                        val digits = raw.filter { it.isDigit() }.take(6)
-                                        codeInput = digits
-                                    },
-                                    label = { Text("6-Digit Code") },
-                                    placeholder = { Text("e.g. 482910") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = SpotifyGreenBright,
-                                        unfocusedBorderColor = Color(0xFF383838),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
-                                        focusedLabelColor = SpotifyGreenBright,
-                                        unfocusedLabelColor = Color(0xFF888888)
-                                    ),
-                                    modifier = Modifier.width(210.dp)
-                                )
-
-                                if (showManualIp) {
-                                    OutlinedTextField(
-                                        value = manualIpInput,
-                                        onValueChange = { manualIpInput = it },
-                                        label = { Text("Phone Wi-Fi IP") },
-                                        placeholder = { Text("192.168.1.10") },
-                                        singleLine = true,
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = SpotifyGreenBright,
-                                            unfocusedBorderColor = Color(0xFF383838),
-                                            focusedTextColor = Color.White,
-                                            unfocusedTextColor = Color.White,
-                                            focusedLabelColor = SpotifyGreenBright,
-                                            unfocusedLabelColor = Color(0xFF888888)
-                                        ),
-                                        modifier = Modifier.width(210.dp)
-                                    )
+                            // D-Pad Friendly On-Screen Number Row (1-9, 0, Backspace)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val digits = (1..9).toList() + listOf(0)
+                                items(digits) { digit ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF222222),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .then(if (digit == 1) Modifier.focusRequester(firstFocusRequester) else Modifier)
+                                            .onKeyEvent { keyEvent ->
+                                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                                    onNavigateUpToHeader()
+                                                    true
+                                                } else false
+                                            }
+                                            .tvRemoteFocusable(
+                                                onClick = {
+                                                    if (codeInput.length < 6) {
+                                                        codeInput += digit.toString()
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                isLeftBoundary = digit == 1
+                                            )
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = digit.toString(),
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 17.sp
+                                            )
+                                        }
+                                    }
                                 }
+                                item {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF282020),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF443333)),
+                                        modifier = Modifier
+                                            .height(46.dp)
+                                            .onKeyEvent { keyEvent ->
+                                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                                                    onNavigateUpToHeader()
+                                                    true
+                                                } else false
+                                            }
+                                            .tvRemoteFocusable(
+                                                onClick = {
+                                                    if (codeInput.isNotEmpty()) {
+                                                        codeInput = codeInput.dropLast(1)
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                isRightBoundary = true
+                                            )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.Backspace, contentDescription = "Backspace", tint = Color.White, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
 
+                            // Connect + Clear + Manual IP Action Row
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
                                     color = if (codeInput.length == 6) SpotifyGreenBright else Color(0xFF282828),
@@ -314,11 +371,12 @@ fun TvSettingsView(
                                         onClick = {
                                             viewModel.pairTvWithMobileCode(codeInput, manualIpInput)
                                         },
-                                        shape = RoundedCornerShape(24.dp)
+                                        shape = RoundedCornerShape(24.dp),
+                                        isLeftBoundary = true
                                     )
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (syncState is TvSyncUiState.Connecting || syncState is TvSyncUiState.Syncing) {
@@ -344,57 +402,104 @@ fun TvSettingsView(
                                         )
                                     }
                                 }
+
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = Color(0xFF1F1F1F),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
+                                    modifier = Modifier.tvRemoteFocusable(
+                                        onClick = { codeInput = "" },
+                                        shape = RoundedCornerShape(24.dp)
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Clear Code",
+                                        color = Color(0xFFB3B3B3),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = if (showManualIp) Color(0xFF282828) else Color(0xFF1F1F1F),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        if (showManualIp) SpotifyGreenBright else Color(0xFF333333)
+                                    ),
+                                    modifier = Modifier.tvRemoteFocusable(
+                                        onClick = { showManualIp = !showManualIp },
+                                        shape = RoundedCornerShape(24.dp),
+                                        isRightBoundary = true
+                                    )
+                                ) {
+                                    Text(
+                                        text = if (showManualIp) "Hide IP" else "Manual IP",
+                                        color = if (showManualIp) SpotifyGreenBright else Color(0xFFB3B3B3),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                    )
+                                }
                             }
 
-                            // D-Pad Friendly On-Screen Number Row (0-9 + Backspace)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items((1..9).toList() + listOf(0)) { digit ->
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFF222222),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .tvRemoteFocusable(
-                                                onClick = {
-                                                    if (codeInput.length < 6) {
-                                                        codeInput += digit.toString()
-                                                    }
-                                                },
-                                                shape = RoundedCornerShape(10.dp)
-                                            )
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = digit.toString(),
-                                                color = Color.White,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 16.sp
-                                            )
+                            if (showManualIp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Phone Wi-Fi IP: ${manualIpInput.ifBlank { "192.168.1.x" }}",
+                                        color = SpotifyGreenBright,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val ipKeys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ".")
+                                        items(ipKeys) { keyChar ->
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFF222222),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF333333)),
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .tvRemoteFocusable(
+                                                        onClick = {
+                                                            if (manualIpInput.length < 15) {
+                                                                manualIpInput += keyChar
+                                                            }
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        isLeftBoundary = keyChar == "1"
+                                                    )
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(text = keyChar, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                                }
+                                            }
                                         }
-                                    }
-                                }
-                                item {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFF282020),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF443333)),
-                                        modifier = Modifier
-                                            .height(44.dp)
-                                            .tvRemoteFocusable(
-                                                onClick = {
-                                                    if (codeInput.isNotEmpty()) {
-                                                        codeInput = codeInput.dropLast(1)
-                                                    }
-                                                },
-                                                shape = RoundedCornerShape(10.dp)
-                                            )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.Default.Backspace, contentDescription = "Backspace", tint = Color.White, modifier = Modifier.size(16.dp))
+                                        item {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFF282020),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF443333)),
+                                                modifier = Modifier
+                                                    .height(40.dp)
+                                                    .tvRemoteFocusable(
+                                                        onClick = {
+                                                            if (manualIpInput.isNotEmpty()) {
+                                                                manualIpInput = manualIpInput.dropLast(1)
+                                                            }
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        isRightBoundary = true
+                                                    )
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.Backspace, contentDescription = "Backspace IP", tint = Color.White, modifier = Modifier.size(14.dp))
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -658,7 +763,10 @@ fun TvSettingsView(
                                 viewModel.clearListeningHistoryAndReset()
                                 historyClearedMessage = true
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            isLeftBoundary = true,
+                            isRightBoundary = true,
+                            isBottomBoundary = true
                         )
                 ) {
                     Row(

@@ -46,8 +46,24 @@ object SpotifyLiveHomeSync {
     @Volatile
     private var inMemoryCacheTimestampMs: Long = 0L
 
-    // In-memory cache valid for 15 minutes unless forceRefresh is requested
-    private const val MEMORY_CACHE_TTL_MS = 15 * 60 * 1000L
+    // In-memory cache valid for 2 minutes unless forceRefresh is requested (app open always passes forceRefresh = true)
+    private const val MEMORY_CACHE_TTL_MS = 2 * 60 * 1000L
+
+    /**
+     * Reads previously scanned Spotify home content from disk immediately (<10ms) for zero-blank cold start
+     * while the live Spotify plugin refreshes fresh songs & playlists in the background.
+     */
+    fun getInstantDiskCache(context: Context): SpotifyHomeContent? {
+        val inMem = inMemoryCachedContent
+        if (inMem != null) return inMem
+        val cacheFile = File(context.filesDir, CACHE_FILE)
+        if (!cacheFile.exists()) return null
+        return try {
+            readCache(cacheFile, -1, -1)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     suspend fun getLiveDailyHomeContent(
         context: Context,
@@ -316,7 +332,14 @@ object SpotifyLiveHomeSync {
         val finalRecommended = mutableListOf<OnlineAlbumModel>()
         val latestReleases = mutableListOf<OnlineSongModel>()
 
-        // 1. Add top fetched flagships first (with full 50 songs ready to play)
+        // 1. Put live Spotify "Trending songs" from open.spotify.com at the very front
+        for (tr in scannedTracks.take(15)) {
+            if (latestReleases.none { it.id == tr.id || it.title.equals(tr.title, ignoreCase = true) }) {
+                latestReleases.add(tr)
+            }
+        }
+
+        // 2. Add top fetched flagships (with full 50 songs ready to play) & extract fresh hits
         for (pl in fetchedFlagships) {
             finalRecommended.add(
                 pl.copy(
@@ -325,9 +348,12 @@ object SpotifyLiveHomeSync {
                     songCount = pl.songs.size
                 )
             )
-            // Extract top tracks from New Music / Top Hits for New Releases
-            if (pl.title.contains("New Music", ignoreCase = true) || pl.title.contains("Top Hits", ignoreCase = true)) {
-                for (s in pl.songs.take(12)) {
+            if (pl.title.contains("New Music", ignoreCase = true) ||
+                pl.title.contains("Top Hits", ignoreCase = true) ||
+                pl.title.contains("Top Songs", ignoreCase = true) ||
+                pl.title.contains("Top 50", ignoreCase = true)
+            ) {
+                for (s in pl.songs.take(8)) {
                     if (latestReleases.none { it.id == s.id || it.title.equals(s.title, ignoreCase = true) }) {
                         latestReleases.add(s)
                     }
@@ -335,18 +361,11 @@ object SpotifyLiveHomeSync {
             }
         }
 
-        // 2. Add remaining scanned playlists from Spotify Home
+        // 3. Add remaining scanned playlists from Spotify Home
         for (pl in scannedPlaylists) {
             val cleanId = pl.id.removePrefix("sp_playlist_")
             if (finalRecommended.none { it.id.contains(cleanId) || it.title.equals(pl.title, ignoreCase = true) }) {
                 finalRecommended.add(pl)
-            }
-        }
-
-        // 3. Add scanned trending tracks to latest releases
-        for (tr in scannedTracks.take(15)) {
-            if (latestReleases.none { it.id == tr.id || it.title.equals(tr.title, ignoreCase = true) }) {
-                latestReleases.add(tr)
             }
         }
 
